@@ -207,6 +207,7 @@ def extract_items(result: dict) -> list:
     return payload["artifacts"]
 
 
+__LOOP_HEALTH_HELPER__
 def main() -> int:
     home = Path(__file__).resolve().parent.parent
     role = home.name
@@ -225,6 +226,7 @@ def main() -> int:
         if items:
             wake = True
             break
+__LOOP_HEALTH_CALL__
     print(json.dumps({"wakeAgent": wake}))
     return 0
 

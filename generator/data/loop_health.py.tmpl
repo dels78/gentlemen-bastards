@@ -145,7 +145,7 @@ def runs_list_arguments(oldest_question_at: datetime | None) -> dict:
     return args
 
 
-def compute_report(client) -> dict:
+def compute_report(client: McpClient) -> dict:
     """Run the loop-health queries on an initialized MCP client; return the report."""
     questions = extract_items(
         client.call_tool(

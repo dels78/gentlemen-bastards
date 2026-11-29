@@ -1,9 +1,18 @@
+LOOP_HEALTH_TIMEOUT_SECONDS = 10
+
+
 def loop_health_report(client: McpClient) -> dict:
     """Herald only: run the PERSO-816 loop-health check on this client.
 
     Never raises: a failed check is reported as a degraded status in the
     same shape loop_health.py uses, so the gate still prints a wake line.
+    Each health request gets LOOP_HEALTH_TIMEOUT_SECONDS instead of the
+    gate's TIMEOUT_SECONDS, so the check adds at most ~20 s (two requests)
+    to the gate's run time before Hermes' pre-run script timeout.
     """
+    global TIMEOUT_SECONDS
+    saved_timeout = TIMEOUT_SECONDS
+    TIMEOUT_SECONDS = LOOP_HEALTH_TIMEOUT_SECONDS
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         # loop_health imports from `gate`; reuse this module (it may be __main__).
@@ -21,3 +30,5 @@ def loop_health_report(client: McpClient) -> dict:
                 }
             ],
         }
+    finally:
+        TIMEOUT_SECONDS = saved_timeout

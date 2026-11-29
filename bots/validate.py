@@ -7,7 +7,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BOTS_DIR = Path(__file__).resolve().parent
@@ -549,7 +549,7 @@ def validate_role_config(
         tz = role_cfg["timezone"]
         try:
             ZoneInfo(tz)
-        except Exception:
+        except (ZoneInfoNotFoundError, ValueError, TypeError):
             shape_bad.append(f"timezone {tz!r} is not a valid zoneinfo name")
         if config.get("timezone") != tz:
             shape_bad.append(f"timezone {config.get('timezone')!r} != {tz!r}")
