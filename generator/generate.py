@@ -209,7 +209,27 @@ def render_gate_script(role_cfg: dict, data_dir: Path) -> str:
     kinds = json.dumps(list(role_cfg["gate_wake_kinds"]))
     if "__WAKE_KINDS__" not in template:
         raise SystemExit("gate.py.tmpl is missing the __WAKE_KINDS__ placeholder")
-    return template.replace("__WAKE_KINDS__", kinds)
+    rendered = template.replace("__WAKE_KINDS__", kinds)
+    if role_cfg.get("gate_loop_health"):
+        rendered = _add_loop_health_to_gate(rendered, data_dir)
+    return rendered
+
+
+def _add_loop_health_to_gate(rendered: str, data_dir: Path) -> str:
+    """Herald only: gate prints the loop-health report line before wakeAgent."""
+    helper = (data_dir / "gate_loop_health_helper.py.snippet").read_text(encoding="utf-8")
+    main_anchor = "def main() -> int:\n"
+    tail_anchor = '    print(json.dumps({"wakeAgent": wake}))\n'
+    if rendered.count(main_anchor) != 1 or rendered.count(tail_anchor) != 1:
+        raise SystemExit("gate.py.tmpl anchors for loop health not found")
+    rendered = rendered.replace(main_anchor, helper + "\n\n" + main_anchor)
+    return rendered.replace(
+        tail_anchor,
+        "    health = loop_health_report(client)\n"
+        '    print(json.dumps({"loop_health": health}))\n'
+        '    if health.get("status") == "degraded":\n'
+        "        wake = True\n" + tail_anchor,
+    )
 
 
 def render_herald_loop_health(data_dir: Path) -> str:

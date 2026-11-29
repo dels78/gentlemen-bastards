@@ -181,6 +181,74 @@ class GateScriptTest(unittest.TestCase):
         self.assertFalse(json.loads(out.getvalue().strip())["wakeAgent"])
 
 
+class HeraldGateLoopHealthTest(unittest.TestCase):
+    """Herald's rendered gate prints the loop-health line, then the wakeAgent line."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.gate = load_module(
+            REPO_ROOT / "dist/herald/scripts/gate.py", "perso816_herald_gate_hh"
+        )
+        sys.modules["gate"] = cls.gate
+        cls.health = load_module(
+            REPO_ROOT / "dist/herald/scripts/loop_health.py", "perso816_herald_lh_hh"
+        )
+
+    def run_gate(self, handler) -> list[dict]:
+        health = self.health
+        with (
+            patch.object(self.gate, "McpClient", lambda token: FakeMcpClient(token, handler)),
+            patch.object(self.gate, "load_token", return_value="token"),
+            patch.object(health, "datetime", FixedDateTime),
+            patch.dict(sys.modules, {"loop_health": health, "gate": self.gate}),
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(self.gate.main(), 0)
+        return [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+
+    def test_prints_health_line_then_wake_line(self) -> None:
+        def handler(name: str, arguments: dict) -> dict:
+            if name == "runs_list":
+                return {"structuredContent": {"runs": []}}
+            return {"structuredContent": {"artifacts": []}}
+
+        lines = self.run_gate(handler)
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(lines[0]["loop_health"]["status"], "ok")
+        self.assertEqual(lines[1], {"wakeAgent": False})
+
+    def test_degraded_health_wakes_without_wake_kind_artifacts(self) -> None:
+        def handler(name: str, arguments: dict) -> dict:
+            if name == "runs_list":
+                return {"structuredContent": {"runs": []}}
+            if arguments.get("type") == "question":
+                return {"structuredContent": {"artifacts": [
+                    {"id": "q1", "created_at": "2026-11-27T10:00:00Z"}
+                ]}}
+            return {"structuredContent": {"artifacts": []}}
+
+        lines = self.run_gate(handler)
+        self.assertEqual(lines[0]["loop_health"]["status"], "degraded")
+        self.assertEqual(lines[-1], {"wakeAgent": True})
+
+    def test_health_failure_still_prints_wake_line(self) -> None:
+        def handler(name: str, arguments: dict) -> dict:
+            if name == "runs_list":
+                raise self.gate.GateError("boom")
+            return {"structuredContent": {"artifacts": []}}
+
+        lines = self.run_gate(handler)
+        health = lines[0]["loop_health"]
+        self.assertEqual(health["status"], "degraded")
+        self.assertIn("loop_health check failed: boom", health["alerts"][0]["message"])
+        self.assertEqual(lines[-1], {"wakeAgent": True})
+
+    def test_other_roles_gate_has_no_loop_health(self) -> None:
+        for role in ("coordinator", "planner", "writer", "librarian"):
+            text = (REPO_ROOT / "dist" / role / "scripts" / "gate.py").read_text()
+            self.assertNotIn("loop_health", text, role)
+
+
 class LoopHealthScriptTest(unittest.TestCase):
     health = None  # set in setUpClass
 

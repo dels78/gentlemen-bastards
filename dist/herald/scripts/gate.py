@@ -207,6 +207,31 @@ def extract_items(result: dict) -> list:
     return payload["artifacts"]
 
 
+def loop_health_report(client: McpClient) -> dict:
+    """Herald only: run the PERSO-816 loop-health check on this client.
+
+    Never raises: a failed check is reported as a degraded status in the
+    same shape loop_health.py uses, so the gate still prints a wake line.
+    """
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        # loop_health imports from `gate`; reuse this module (it may be __main__).
+        sys.modules.setdefault("gate", sys.modules[__name__])
+        import loop_health
+
+        return loop_health.compute_report(client)
+    except Exception as error:
+        return {
+            "status": "degraded",
+            "alerts": [
+                {
+                    "code": "loop_health_error",
+                    "message": f"loop_health check failed: {error}",
+                }
+            ],
+        }
+
+
 def main() -> int:
     home = Path(__file__).resolve().parent.parent
     role = home.name
@@ -225,6 +250,10 @@ def main() -> int:
         if items:
             wake = True
             break
+    health = loop_health_report(client)
+    print(json.dumps({"loop_health": health}))
+    if health.get("status") == "degraded":
+        wake = True
     print(json.dumps({"wakeAgent": wake}))
     return 0
 

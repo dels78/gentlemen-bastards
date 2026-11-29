@@ -5,7 +5,10 @@ Linear **PERSO-816** adds `dist/herald/scripts/loop_health.py`, run deterministi
 ## How Hermes runs it (same as `gate.py`)
 
 1. Hermes lays `dist/herald/scripts/*` into the Herald profile home as `<home>/scripts/`.
-2. Before a Herald model run, INSTRUCTIONS require `python3 scripts/loop_health.py` from that home (cron gate uses the same pattern for `scripts/gate.py`).
+2. The Herald model run has no shell tool, so the check runs in the cron pre-run gate instead: Herald's rendered `scripts/gate.py` (only Herald's; other roles' gates are unchanged) calls `loop_health.compute_report()` on its already-initialized MCP client and prints the report as one JSON line keyed `loop_health`, then the final `{"wakeAgent": ...}` line. Hermes injects the gate's full stdout into the prompt as a "Script Output" block and parses only the last non-empty line as the wake decision. INSTRUCTIONS tell Herald to read the `loop_health` line from that block (missing or unparseable means degraded).
+   - Wake rule: wake if any wake-kind artifact is unprocessed OR the health status is `degraded`.
+   - If the health check raises, the gate prints a degraded `loop_health` line (code `loop_health_error`) and still prints the wake line; it never crashes on health.
+   - `python3 scripts/loop_health.py` remains available for manual runs.
 3. `loop_health.py` imports `McpClient`, `load_token`, and `extract_items` from sibling `scripts/gate.py` — the same stdlib streamable-HTTP client the wake gate uses.
 
 ## Token and MCP endpoint
