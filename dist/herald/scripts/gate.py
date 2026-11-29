@@ -81,6 +81,7 @@ class McpClient:
         self.session: str | None = None
         self.protocol = "2025-11-25"
         self.sequence = 0
+        self.timeout: float = TIMEOUT_SECONDS
 
     def send(self, method: str, params: dict, *, notification: bool = False):
         self.sequence += 1
@@ -103,7 +104,7 @@ class McpClient:
             PERSONAL_MCP_URL, data=json.dumps(body).encode(), headers=headers, method="POST"
         )
         try:
-            with self.opener.open(request, timeout=TIMEOUT_SECONDS) as response:
+            with self.opener.open(request, timeout=self.timeout) as response:
                 if session := response.headers.get("Mcp-Session-Id"):
                     if not all(33 <= ord(c) <= 126 for c in session):
                         raise GateError("MCP server returned an invalid session header")
@@ -216,12 +217,11 @@ def loop_health_report(client: McpClient) -> dict:
     Never raises: a failed check is reported as a degraded status in the
     same shape loop_health.py uses, so the gate still prints a wake line.
     Each health request gets LOOP_HEALTH_TIMEOUT_SECONDS instead of the
-    gate's TIMEOUT_SECONDS, so the check adds at most ~20 s (two requests)
-    to the gate's run time before Hermes' pre-run script timeout.
+    client's usual TIMEOUT_SECONDS, so the check adds at most ~20 s (two
+    requests) to the gate's run time before Hermes' pre-run script timeout.
     """
-    global TIMEOUT_SECONDS
-    saved_timeout = TIMEOUT_SECONDS
-    TIMEOUT_SECONDS = LOOP_HEALTH_TIMEOUT_SECONDS
+    saved_timeout = client.timeout
+    client.timeout = LOOP_HEALTH_TIMEOUT_SECONDS
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         # loop_health imports from `gate`; reuse this module (it may be __main__).
@@ -240,7 +240,7 @@ def loop_health_report(client: McpClient) -> dict:
             ],
         }
     finally:
-        TIMEOUT_SECONDS = saved_timeout
+        client.timeout = saved_timeout
 
 
 def main() -> int:
