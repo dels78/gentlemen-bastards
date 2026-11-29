@@ -204,12 +204,6 @@ def _render_server(name: str, url: str, headers: list[tuple[str, str]], include:
 # even when `wake` is already True, on purpose: Hermes injects the full gate
 # stdout into the digest prompt, so the report must be there on every run.
 LOOP_HEALTH_PLACEHOLDERS = ("__LOOP_HEALTH_HELPER__", "__LOOP_HEALTH_CALL__")
-LOOP_HEALTH_CALL = (
-    "    health = loop_health_report(client)\n"
-    '    print(json.dumps({"loop_health": health}))\n'
-    '    if health.get("status") == "degraded":\n'
-    "        wake = True\n"
-)
 
 
 def render_gate_script(role_cfg: dict, data_dir: Path) -> str:
@@ -229,7 +223,8 @@ def render_gate_script(role_cfg: dict, data_dir: Path) -> str:
     rendered = template.replace("__WAKE_KINDS__", kinds)
     if role_cfg.get("gate_loop_health"):
         helper = (data_dir / "gate_loop_health_helper.py.snippet").read_text(encoding="utf-8")
-        values = {"__LOOP_HEALTH_HELPER__": helper + "\n\n", "__LOOP_HEALTH_CALL__": LOOP_HEALTH_CALL}
+        call = (data_dir / "gate_loop_health_call.py.snippet").read_text(encoding="utf-8")
+        values = {"__LOOP_HEALTH_HELPER__": helper + "\n\n", "__LOOP_HEALTH_CALL__": call}
     else:
         values = {"__LOOP_HEALTH_HELPER__": "", "__LOOP_HEALTH_CALL__": ""}
     for placeholder, value in values.items():
