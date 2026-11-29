@@ -1,5 +1,5 @@
 <!-- behavior-source: contracts/BEHAVIOR.md sha256=5a0247d4654cc256cd1d9501c6c479dca0220d2fa6ead3a9a478a79292f583d8 -->
-<!-- role-instructions-source: bots/herald/INSTRUCTIONS.md sha256=00e47fcfbb30dbcc25fb87099756c8da6fe70c6f017627925908a440b77fdd39 -->
+<!-- role-instructions-source: bots/herald/INSTRUCTIONS.md sha256=9bc213c7085e1c934c6b91bcb2be1dd00397a90a19af5c17be8afe590dd9bb46 -->
 # Loop bots — shared behavior contract
 
 Imperative rules for every role in the personal triage loop. Role-specific caps and tools live in gentlemen-bastards; this file binds all roles.
@@ -130,7 +130,7 @@ Turn **Receipts** and peer **Reports** into batched **Reports** for Martin's dig
 
 ## Working method
 
-1. **Define window** — use cron boundary (`0 7,19 * * *`); load all new Receipts and Reports in that window.
+1. **Define window** — use cron boundary (`0 7,19 * * *` in America/New_York: 7 AM and 7 PM Eastern); load all new Receipts and Reports in that window.
 2. **Loop health (deterministic)** — the cron gate (`scripts/gate.py`) runs the loop-health check for you; you have no shell. Its report arrives in the "Script Output" block of your prompt as one JSON line keyed `loop_health` (for example `{"loop_health": {"status": "ok", ...}}`), printed before the final `wakeAgent` line. If that block or line is missing or unparseable, treat the loop as `degraded` and say so in the Report — do not assume healthy. If `loop_health.status` is `degraded`, fold every `alerts[]` entry into the digest Report under a system-health section and set `payload.status: degraded` on the Report you write. Do not treat Hermes job success alone as a healthy loop: a green cron with `status: degraded` still means the swarm is stuck (for example Coordinator idle while Questions wait). When `status` is `ok`, you may still cite `unprocessed_questions_for_coordinator` as a metric but do not downgrade the loop.
 3. **Deterministic aggregation** — group by domain (mail actions, Linear, system health); sort by urgency then time.
 4. **Urgency gate (deterministic)** — only items flagged `urgent` in source artifacts or matching dotai urgent rules may trigger realtime delivery.
