@@ -7,6 +7,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BOTS_DIR = Path(__file__).resolve().parent
@@ -542,7 +543,17 @@ def validate_role_config(
     # Shape (728-D D2).
     model = config.get("model") or {}
     shape_bad: list[str] = []
-    if set(config) != {"model", "mcp_servers"}:
+    want_top = {"model", "mcp_servers"}
+    if "timezone" in role_cfg:
+        want_top.add("timezone")
+        tz = role_cfg["timezone"]
+        try:
+            ZoneInfo(tz)
+        except Exception:
+            shape_bad.append(f"timezone {tz!r} is not a valid zoneinfo name")
+        if config.get("timezone") != tz:
+            shape_bad.append(f"timezone {config.get('timezone')!r} != {tz!r}")
+    if set(config) != want_top:
         shape_bad.append(f"top-level keys {sorted(config)}")
     want_servers = {"personal-mcp", entry} if entry else {"personal-mcp"}
     if set(servers) != want_servers:

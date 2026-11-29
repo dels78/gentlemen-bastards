@@ -2,6 +2,8 @@
 # Per-profile config for role `herald` in the 728-D D2 shape (728-E/F D8).
 # Secrets are ${VAR} refs only, resolved in this profile's own scope.
 # Personal-mcp only: this role has no portal entry.
+# Cron schedules for this profile are evaluated in this IANA zone (DST handled by the zone).
+timezone: America/New_York
 model:
   provider: claude-subscription-directsdk-experimental
   default: claude-haiku-5-5

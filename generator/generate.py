@@ -243,6 +243,11 @@ def render_config_yaml(
         lines.append("# Personal-mcp only: this role has no portal entry.")
     if model.get("note"):
         lines.append(f"# model: {model['note']}")
+    if role_cfg.get("timezone"):
+        lines += [
+            "# Cron schedules for this profile are evaluated in this IANA zone (DST handled by the zone).",
+            f"timezone: {role_cfg['timezone']}",
+        ]
     lines += [
         "model:",
         f"  provider: {model['provider']}",

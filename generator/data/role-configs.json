@@ -81,7 +81,8 @@
         "note": null
       },
       "personal_mcp_allow": ["group:artifacts", "group:runs"],
-      "gate_wake_kinds": ["receipt", "report", "consult-response"]
+      "gate_wake_kinds": ["receipt", "report", "consult-response"],
+      "timezone": "America/New_York"
     },
     "coordinator": {
       "model": {

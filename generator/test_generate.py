@@ -315,6 +315,18 @@ class GenerateTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("wakeAgent", result.stdout)
 
+    def test_timezone_rendered_for_herald_only(self) -> None:
+        run_generate(BOTS_DIR, self.behavior_path, self.out_dir)
+        herald = (self.out_dir / "herald" / "config.yaml").read_text()
+        self.assertIn("\ntimezone: America/New_York\n", herald)
+        self.assertEqual(
+            [ln for ln in herald.splitlines() if ln.startswith("timezone:")],
+            ["timezone: America/New_York"],
+        )
+        for role in ("writer", "librarian", "planner", "coordinator"):
+            text = (self.out_dir / role / "config.yaml").read_text()
+            self.assertNotIn("timezone", text, role)
+
     def test_generate_preserves_hand_authored_scout_config(self) -> None:
         scout_cfg = REPO_ROOT / "dist" / "scout" / "config.yaml"
         if not scout_cfg.is_file():
