@@ -192,10 +192,18 @@ class HeraldGateLoopHealthTest(unittest.TestCase):
         cls.gate = load_module(
             REPO_ROOT / "dist/herald/scripts/gate.py", "perso816_herald_gate_hh"
         )
+        cls._saved_gate = sys.modules.get("gate")
         sys.modules["gate"] = cls.gate
         cls.health = load_module(
             REPO_ROOT / "dist/herald/scripts/loop_health.py", "perso816_herald_lh_hh"
         )
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._saved_gate is None:
+            sys.modules.pop("gate", None)
+        else:
+            sys.modules["gate"] = cls._saved_gate
 
     def _fake(self, token: str, handler) -> FakeMcpClient:
         self.client = FakeMcpClient(token, handler)
@@ -729,6 +737,12 @@ class HeraldLoopHealthProfileTest(unittest.TestCase):
         self.assertEqual(runs_call[1]["limit"], 500)
         self.assertNotIn("since", runs_call[1])
         self.assertEqual(gate.PERSONAL_MCP_URL, "http://personal-mcp.personal-mcp.svc.cluster.local:80/mcp")
+
+
+def tearDownModule() -> None:
+    """The classes above register the rendered gate as sys.modules["gate"]
+    (loop_health.py imports from it); drop it so other test modules start clean."""
+    sys.modules.pop("gate", None)
 
 
 if __name__ == "__main__":

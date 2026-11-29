@@ -1,0 +1,4 @@
+    health = loop_health_report(client)
+    print(json.dumps({"loop_health": health}))
+    if health.get("status") == "degraded":
+        wake = True

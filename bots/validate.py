@@ -753,6 +753,16 @@ def check_gate_scripts(data_dir: Path = DATA_DIR, dist_dir: Path = DIST_DIR) -> 
             bad.append("unfiltered limit=500 wake query still present")
         if '"limit": 1}' not in text:
             bad.append("per-type wake queries must use limit=1")
+        if "__LOOP_HEALTH_" in text:
+            bad.append("unrendered __LOOP_HEALTH_* placeholder")
+        want_health = bool(role_cfg.get("gate_loop_health"))
+        has_health = "health = loop_health_report(client)" in text
+        if want_health and not has_health:
+            bad.append("gate_loop_health role is missing the loop_health call")
+        if has_health and not want_health:
+            bad.append("loop_health call present but gate_loop_health is not set")
+        if want_health and not (dist_dir / role / "scripts" / "loop_health.py").is_file():
+            bad.append("gate_loop_health role is missing scripts/loop_health.py")
         results.append(check(f"{role}: gate.py rendered with its wake kinds", not bad, "; ".join(bad)))
     herald_cfg = dist_dir / "herald" / "config.yaml"
     herald_runs: list[str] = []

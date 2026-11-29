@@ -563,6 +563,43 @@ class ValidateRoleConfigTest(unittest.TestCase):
         self._run(a)
         self.assertEqual(a, b)
 
+class GateLoopHealthValidationTest(unittest.TestCase):
+    """bots/validate.py ties the gate's loop-health call to `gate_loop_health`."""
+
+    def _results(self, mutate) -> dict[str, bool]:
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp) / "dist"
+            shutil.copytree(REPO_ROOT / "dist", dist)
+            mutate(dist)
+            roles = sorted(
+                role
+                for role, cfg in json.loads((DATA_DIR / "role-configs.json").read_text())["roles"].items()
+                if cfg.get("gate_wake_kinds") is not None
+            )
+            with contextlib.redirect_stdout(io.StringIO()):
+                results = validate.check_gate_scripts(DATA_DIR, dist)
+        return dict(zip(roles, results[: len(roles)]))
+
+    def test_committed_dist_passes(self) -> None:
+        self.assertTrue(all(self._results(lambda dist: None).values()))
+
+    def test_herald_without_health_call_fails(self) -> None:
+        def drop_call(dist: Path) -> None:
+            gate = dist / "herald" / "scripts" / "gate.py"
+            gate.write_text(gate.read_text().replace("    health = loop_health_report(client)\n", ""))
+
+        self.assertFalse(self._results(drop_call)["herald"])
+
+    def test_health_call_on_other_role_fails(self) -> None:
+        def add_call(dist: Path) -> None:
+            gate = dist / "planner" / "scripts" / "gate.py"
+            gate.write_text(gate.read_text() + "\n# health = loop_health_report(client)\n")
+
+        self.assertFalse(self._results(add_call)["planner"])
+
 
 if __name__ == "__main__":
     unittest.main()
