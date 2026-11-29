@@ -81,6 +81,7 @@ class McpClient:
         self.session: str | None = None
         self.protocol = "2025-11-25"
         self.sequence = 0
+        self.timeout: float = TIMEOUT_SECONDS
 
     def send(self, method: str, params: dict, *, notification: bool = False):
         self.sequence += 1
@@ -103,7 +104,7 @@ class McpClient:
             PERSONAL_MCP_URL, data=json.dumps(body).encode(), headers=headers, method="POST"
         )
         try:
-            with self.opener.open(request, timeout=TIMEOUT_SECONDS) as response:
+            with self.opener.open(request, timeout=self.timeout) as response:
                 if session := response.headers.get("Mcp-Session-Id"):
                     if not all(33 <= ord(c) <= 126 for c in session):
                         raise GateError("MCP server returned an invalid session header")
@@ -207,6 +208,41 @@ def extract_items(result: dict) -> list:
     return payload["artifacts"]
 
 
+LOOP_HEALTH_TIMEOUT_SECONDS = 10
+
+
+def loop_health_report(client: McpClient) -> dict:
+    """Herald only: run the PERSO-816 loop-health check on this client.
+
+    Never raises: a failed check is reported as a degraded status in the
+    same shape loop_health.py uses, so the gate still prints a wake line.
+    Each health request gets LOOP_HEALTH_TIMEOUT_SECONDS instead of the
+    client's usual TIMEOUT_SECONDS, so the check adds at most ~20 s (two
+    requests) to the gate's run time before Hermes' pre-run script timeout.
+    """
+    saved_timeout = client.timeout
+    client.timeout = LOOP_HEALTH_TIMEOUT_SECONDS
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        # loop_health imports from `gate`; reuse this module (it may be __main__).
+        sys.modules.setdefault("gate", sys.modules[__name__])
+        import loop_health
+
+        return loop_health.compute_report(client)
+    except Exception as error:
+        return {
+            "status": "degraded",
+            "alerts": [
+                {
+                    "code": "loop_health_error",
+                    "message": f"loop_health check failed: {error}",
+                }
+            ],
+        }
+    finally:
+        client.timeout = saved_timeout
+
+
 def main() -> int:
     home = Path(__file__).resolve().parent.parent
     role = home.name
@@ -225,6 +261,10 @@ def main() -> int:
         if items:
             wake = True
             break
+    health = loop_health_report(client)
+    print(json.dumps({"loop_health": health}))
+    if health.get("status") == "degraded":
+        wake = True
     print(json.dumps({"wakeAgent": wake}))
     return 0
 

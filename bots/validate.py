@@ -7,6 +7,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BOTS_DIR = Path(__file__).resolve().parent
@@ -542,7 +543,17 @@ def validate_role_config(
     # Shape (728-D D2).
     model = config.get("model") or {}
     shape_bad: list[str] = []
-    if set(config) != {"model", "mcp_servers"}:
+    want_top = {"model", "mcp_servers"}
+    if "timezone" in role_cfg:
+        want_top.add("timezone")
+        tz = role_cfg["timezone"]
+        try:
+            ZoneInfo(tz)
+        except (ZoneInfoNotFoundError, ValueError, TypeError):
+            shape_bad.append(f"timezone {tz!r} is not a valid zoneinfo name")
+        if config.get("timezone") != tz:
+            shape_bad.append(f"timezone {config.get('timezone')!r} != {tz!r}")
+    if set(config) != want_top:
         shape_bad.append(f"top-level keys {sorted(config)}")
     want_servers = {"personal-mcp", entry} if entry else {"personal-mcp"}
     if set(servers) != want_servers:
@@ -742,6 +753,16 @@ def check_gate_scripts(data_dir: Path = DATA_DIR, dist_dir: Path = DIST_DIR) -> 
             bad.append("unfiltered limit=500 wake query still present")
         if '"limit": 1}' not in text:
             bad.append("per-type wake queries must use limit=1")
+        if "__LOOP_HEALTH_" in text:
+            bad.append("unrendered __LOOP_HEALTH_* placeholder")
+        want_health = bool(role_cfg.get("gate_loop_health"))
+        has_health = "health = loop_health_report(client)" in text
+        if want_health and not has_health:
+            bad.append("gate_loop_health role is missing the loop_health call")
+        if has_health and not want_health:
+            bad.append("loop_health call present but gate_loop_health is not set")
+        if want_health and not (dist_dir / role / "scripts" / "loop_health.py").is_file():
+            bad.append("gate_loop_health role is missing scripts/loop_health.py")
         results.append(check(f"{role}: gate.py rendered with its wake kinds", not bad, "; ".join(bad)))
     herald_cfg = dist_dir / "herald" / "config.yaml"
     herald_runs: list[str] = []

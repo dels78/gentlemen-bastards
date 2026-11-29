@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import importlib.util
+import io
 import json
 import shutil
 import subprocess
@@ -315,6 +317,18 @@ class GenerateTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("wakeAgent", result.stdout)
 
+    def test_timezone_rendered_for_herald_only(self) -> None:
+        run_generate(BOTS_DIR, self.behavior_path, self.out_dir)
+        herald = (self.out_dir / "herald" / "config.yaml").read_text()
+        self.assertIn("\ntimezone: America/New_York\n", herald)
+        self.assertEqual(
+            [ln for ln in herald.splitlines() if ln.startswith("timezone:")],
+            ["timezone: America/New_York"],
+        )
+        for role in ("writer", "librarian", "planner", "coordinator"):
+            text = (self.out_dir / role / "config.yaml").read_text()
+            self.assertNotIn("timezone", text, role)
+
     def test_generate_preserves_hand_authored_scout_config(self) -> None:
         scout_cfg = REPO_ROOT / "dist" / "scout" / "config.yaml"
         if not scout_cfg.is_file():
@@ -460,6 +474,24 @@ class ValidateRoleConfigTest(unittest.TestCase):
             results = self._run(self._inputs(role))
             self.assertTrue(all(results.values()), (role, results))
 
+    def test_invalid_timezone_fails_shape(self) -> None:
+        for bad in ("Mars/Olympus_Mons", "../etc/passwd", ""):
+            inputs = self._inputs("herald")
+            inputs["role_cfg"] = {**inputs["role_cfg"], "timezone": bad}
+            inputs["config"]["timezone"] = bad
+            self.assertFalse(self._run(inputs)["config.yaml in 728-D D2 shape"], bad)
+
+    def test_timezone_mismatch_or_missing_fails_shape(self) -> None:
+        inputs = self._inputs("herald")
+        inputs["config"]["timezone"] = "UTC"
+        self.assertFalse(self._run(inputs)["config.yaml in 728-D D2 shape"])
+        inputs = self._inputs("herald")
+        del inputs["config"]["timezone"]
+        self.assertFalse(self._run(inputs)["config.yaml in 728-D D2 shape"])
+        inputs = self._inputs("writer")  # no timezone in role-configs
+        inputs["config"]["timezone"] = "America/New_York"
+        self.assertFalse(self._run(inputs)["config.yaml in 728-D D2 shape"])
+
     def test_validate_script_exits_zero(self) -> None:
         result = subprocess.run(
             [sys.executable, "-B", str(BOTS_DIR / "validate.py")],
@@ -532,6 +564,42 @@ class ValidateRoleConfigTest(unittest.TestCase):
         b = copy.deepcopy(a)
         self._run(a)
         self.assertEqual(a, b)
+
+
+class GateLoopHealthValidationTest(unittest.TestCase):
+    """bots/validate.py ties the gate's loop-health call to `gate_loop_health`."""
+
+    def _results(self, mutate) -> dict[str, bool]:
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp) / "dist"
+            shutil.copytree(REPO_ROOT / "dist", dist)
+            mutate(dist)
+            role_cfgs = json.loads((DATA_DIR / "role-configs.json").read_text())["roles"]
+            roles = sorted(
+                role for role, cfg in role_cfgs.items() if cfg.get("gate_wake_kinds") is not None
+            )
+            with contextlib.redirect_stdout(io.StringIO()):
+                results = validate.check_gate_scripts(DATA_DIR, dist)
+        return dict(zip(roles, results[: len(roles)]))
+
+    def test_committed_dist_passes(self) -> None:
+        self.assertTrue(all(self._results(lambda dist: None).values()))
+
+    def test_herald_without_health_call_fails(self) -> None:
+        def drop_call(dist: Path) -> None:
+            gate = dist / "herald" / "scripts" / "gate.py"
+            call = "    health = loop_health_report(client)\n"
+            gate.write_text(gate.read_text().replace(call, ""))
+
+        self.assertFalse(self._results(drop_call)["herald"])
+
+    def test_health_call_on_other_role_fails(self) -> None:
+        def add_call(dist: Path) -> None:
+            gate = dist / "planner" / "scripts" / "gate.py"
+            extra = "\n# health = loop_health_report(client)\n"
+            gate.write_text(gate.read_text() + extra)
+
+        self.assertFalse(self._results(add_call)["planner"])
 
 
 if __name__ == "__main__":

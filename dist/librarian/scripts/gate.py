@@ -81,6 +81,7 @@ class McpClient:
         self.session: str | None = None
         self.protocol = "2025-11-25"
         self.sequence = 0
+        self.timeout: float = TIMEOUT_SECONDS
 
     def send(self, method: str, params: dict, *, notification: bool = False):
         self.sequence += 1
@@ -103,7 +104,7 @@ class McpClient:
             PERSONAL_MCP_URL, data=json.dumps(body).encode(), headers=headers, method="POST"
         )
         try:
-            with self.opener.open(request, timeout=TIMEOUT_SECONDS) as response:
+            with self.opener.open(request, timeout=self.timeout) as response:
                 if session := response.headers.get("Mcp-Session-Id"):
                     if not all(33 <= ord(c) <= 126 for c in session):
                         raise GateError("MCP server returned an invalid session header")

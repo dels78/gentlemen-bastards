@@ -12,7 +12,7 @@ generator). These files are **ours** — not Hermes-native formats.
 | scout | — | snapshot | cheap | interval (`30m`) |
 | planner | snapshot | plan, question | strong | event (`artifact:snapshot`) |
 | writer | plan | receipt | cheap | event (`artifact:plan`) |
-| herald | receipt, report | report | cheap | cron (`0 7,19 * * *`) |
+| herald | receipt, report, consult-response | report | cheap | cron (`0 7,19 * * *`, America/New_York via the profile `timezone`) |
 | librarian | snapshot, receipt | question | strong | cron (`0 5 * * *`) |
 | coordinator | question | report | cheap | interval (`5m`) |
 

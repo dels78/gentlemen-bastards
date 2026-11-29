@@ -1,5 +1,5 @@
 <!-- behavior-source: contracts/BEHAVIOR.md sha256=5a0247d4654cc256cd1d9501c6c479dca0220d2fa6ead3a9a478a79292f583d8 -->
-<!-- role-instructions-source: bots/scout/INSTRUCTIONS.md sha256=dcc70184878bb0f4b9f421d8a74cdc870b2ea8e08caa17ce9d2462644f6ad3c3 -->
+<!-- role-instructions-source: bots/scout/INSTRUCTIONS.md sha256=7feb7414754db26435c059622e641f593711d6ee87563ef3a8195281513870d7 -->
 # Loop bots — shared behavior contract
 
 Imperative rules for every role in the personal triage loop. Role-specific caps and tools live in gentlemen-bastards; this file binds all roles.
@@ -176,7 +176,7 @@ Your parameters:
 
 ### Tick order
 
-Every run opens with `runs_begin`, then:
+Every run opens with `runs_begin`, then works the steps below in order. Its last call is always `runs_finish` (status `completed` or `failed`), including no-op and aborted runs:
 
 1. **Responses to you** — `artifacts_list(type="consult-response", unprocessed_for=scout, since=<cursor>, limit=500)`. Read each one, match `refs.request_id` to a consult you parked, and resume that item. Mark each response processed after consuming it.
 2. **Requests addressed to you** — `artifacts_list(type="consult-request", unprocessed_for=scout, since=<cursor>, limit=500)`. List entries carry no payload, so read each candidate: the read that reveals `payload.responder` *is* the candidacy test. Keep only those with `payload.responder` == scout and answer them (see **Answering**). Never mark another role's mail — marks are the addressee's bookkeeping and the stuck-detection signal.
@@ -186,7 +186,7 @@ Use one `since` cursor — the same cursor your primary inputs use — for both 
 
 ### Marking discipline
 
-Marking is bookkeeping for *evaluation*, not for action. Every artifact you actually evaluated this run gets `artifacts_mark_processed(<id>)` before the run ends — a consult response you consumed, a request addressed to you that you answered, a primary input you worked or decided to leave alone, a Report you read — whether or not it produced a downstream artifact. On a gated tick, the gate keys on `unprocessed_for` for your role: whatever you leave unprocessed wakes you again on the next tick. A run that concludes nothing needs action — including a turn you end as `[SILENT]` — marks everything it evaluated first; a silent conclusion is still a conclusion, and it settles the gate only once the bookkeeping is done.
+Marking is bookkeeping for *evaluation*, not for action. Every artifact you actually evaluated this run gets `artifacts_mark_processed(<id>)` before the run ends — a consult response you consumed, a request addressed to you that you answered, a primary input you worked or decided to leave alone, a Report you read — whether or not it produced a downstream artifact. On a gated tick, the gate keys on `unprocessed_for` for your role: whatever you leave unprocessed wakes you again on the next tick. A run that concludes nothing needs action — including a turn you end as `[SILENT]` — marks everything it evaluated first and then still calls `runs_finish` (status `completed`) before ending; a silent conclusion is still a conclusion, and it settles the gate only once the bookkeeping is done.
 
 Never mark:
 
