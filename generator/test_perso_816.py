@@ -38,12 +38,15 @@ class FakeMcpClient:
     def __init__(self, token: str, handler) -> None:
         self.handler = handler
         self.calls: list[tuple[str, dict]] = []
+        self.timeout = 30
+        self.timeouts: list[float] = []
 
     def initialize(self) -> None:
         return None
 
     def call_tool(self, name: str, arguments: dict) -> dict:
         self.calls.append((name, dict(arguments)))
+        self.timeouts.append(self.timeout)
         return self.handler(name, arguments)
 
 
@@ -194,10 +197,14 @@ class HeraldGateLoopHealthTest(unittest.TestCase):
             REPO_ROOT / "dist/herald/scripts/loop_health.py", "perso816_herald_lh_hh"
         )
 
+    def _fake(self, token: str, handler) -> FakeMcpClient:
+        self.client = FakeMcpClient(token, handler)
+        return self.client
+
     def run_gate(self, handler) -> list[dict]:
         health = self.health
         with (
-            patch.object(self.gate, "McpClient", lambda token: FakeMcpClient(token, handler)),
+            patch.object(self.gate, "McpClient", lambda token: self._fake(token, handler)),
             patch.object(self.gate, "load_token", return_value="token"),
             patch.object(health, "datetime", FixedDateTime),
             patch.dict(sys.modules, {"loop_health": health, "gate": self.gate}),
@@ -244,21 +251,18 @@ class HeraldGateLoopHealthTest(unittest.TestCase):
         self.assertEqual(lines[-1], {"wakeAgent": True})
 
     def test_health_requests_use_short_timeout_then_restore(self) -> None:
-        seen: list[float] = []
-
         def handler(name: str, arguments: dict) -> dict:
-            seen.append(self.gate.TIMEOUT_SECONDS)
             if name == "runs_list":
                 return {"structuredContent": {"runs": []}}
             return {"structuredContent": {"artifacts": []}}
 
-        before = self.gate.TIMEOUT_SECONDS
         self.run_gate(handler)
+        seen = self.client.timeouts
         health_calls = len(seen) - len(self.gate.WAKE_KINDS)
         self.assertEqual(health_calls, 2)
         self.assertEqual(seen[-2:], [self.gate.LOOP_HEALTH_TIMEOUT_SECONDS] * 2)
-        self.assertLess(self.gate.LOOP_HEALTH_TIMEOUT_SECONDS, before)
-        self.assertEqual(self.gate.TIMEOUT_SECONDS, before)
+        self.assertLess(self.gate.LOOP_HEALTH_TIMEOUT_SECONDS, self.gate.TIMEOUT_SECONDS)
+        self.assertEqual(self.client.timeout, self.gate.TIMEOUT_SECONDS)
 
     def test_other_roles_gate_has_no_loop_health(self) -> None:
         for role in ("coordinator", "planner", "writer", "librarian"):
