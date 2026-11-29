@@ -243,6 +243,23 @@ class HeraldGateLoopHealthTest(unittest.TestCase):
         self.assertIn("loop_health check failed: boom", health["alerts"][0]["message"])
         self.assertEqual(lines[-1], {"wakeAgent": True})
 
+    def test_health_requests_use_short_timeout_then_restore(self) -> None:
+        seen: list[float] = []
+
+        def handler(name: str, arguments: dict) -> dict:
+            seen.append(self.gate.TIMEOUT_SECONDS)
+            if name == "runs_list":
+                return {"structuredContent": {"runs": []}}
+            return {"structuredContent": {"artifacts": []}}
+
+        before = self.gate.TIMEOUT_SECONDS
+        self.run_gate(handler)
+        health_calls = len(seen) - len(self.gate.WAKE_KINDS)
+        self.assertEqual(health_calls, 2)
+        self.assertEqual(seen[-2:], [self.gate.LOOP_HEALTH_TIMEOUT_SECONDS] * 2)
+        self.assertLess(self.gate.LOOP_HEALTH_TIMEOUT_SECONDS, before)
+        self.assertEqual(self.gate.TIMEOUT_SECONDS, before)
+
     def test_other_roles_gate_has_no_loop_health(self) -> None:
         for role in ("coordinator", "planner", "writer", "librarian"):
             text = (REPO_ROOT / "dist" / role / "scripts" / "gate.py").read_text()

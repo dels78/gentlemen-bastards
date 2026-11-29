@@ -472,6 +472,24 @@ class ValidateRoleConfigTest(unittest.TestCase):
             results = self._run(self._inputs(role))
             self.assertTrue(all(results.values()), (role, results))
 
+    def test_invalid_timezone_fails_shape(self) -> None:
+        for bad in ("Mars/Olympus_Mons", "../etc/passwd", ""):
+            inputs = self._inputs("herald")
+            inputs["role_cfg"] = {**inputs["role_cfg"], "timezone": bad}
+            inputs["config"]["timezone"] = bad
+            self.assertFalse(self._run(inputs)["config.yaml in 728-D D2 shape"], bad)
+
+    def test_timezone_mismatch_or_missing_fails_shape(self) -> None:
+        inputs = self._inputs("herald")
+        inputs["config"]["timezone"] = "UTC"
+        self.assertFalse(self._run(inputs)["config.yaml in 728-D D2 shape"])
+        inputs = self._inputs("herald")
+        del inputs["config"]["timezone"]
+        self.assertFalse(self._run(inputs)["config.yaml in 728-D D2 shape"])
+        inputs = self._inputs("writer")  # no timezone in role-configs
+        inputs["config"]["timezone"] = "America/New_York"
+        self.assertFalse(self._run(inputs)["config.yaml in 728-D D2 shape"])
+
     def test_validate_script_exits_zero(self) -> None:
         result = subprocess.run(
             [sys.executable, "-B", str(BOTS_DIR / "validate.py")],
