@@ -202,34 +202,37 @@ def _render_server(name: str, url: str, headers: list[tuple[str, str]], include:
 def render_gate_script(role_cfg: dict, data_dir: Path) -> str:
     """Render dist/<role>/scripts/gate.py from the shared template.
 
-    One shared logic (generator/data/gate.py.tmpl); the only per-role
-    constant is the wake-kind set from role-configs.json (728-EF D10).
+    One shared logic (generator/data/gate.py.tmpl); the per-role inputs are
+    the wake-kind set and the optional `gate_loop_health` flag from
+    role-configs.json (728-EF D10, PERSO-816). Every placeholder sits on its
+    own line; a role without the flag renders the loop-health lines away, so
+    its gate is byte-identical to the template without them.
     """
     template = (data_dir / "gate.py.tmpl").read_text(encoding="utf-8")
+    for placeholder in ("__WAKE_KINDS__", *LOOP_HEALTH_PLACEHOLDERS):
+        if template.count(placeholder) != 1:
+            raise SystemExit(f"gate.py.tmpl must contain {placeholder} exactly once")
     kinds = json.dumps(list(role_cfg["gate_wake_kinds"]))
-    if "__WAKE_KINDS__" not in template:
-        raise SystemExit("gate.py.tmpl is missing the __WAKE_KINDS__ placeholder")
     rendered = template.replace("__WAKE_KINDS__", kinds)
     if role_cfg.get("gate_loop_health"):
-        rendered = _add_loop_health_to_gate(rendered, data_dir)
+        helper = (data_dir / "gate_loop_health_helper.py.snippet").read_text(encoding="utf-8")
+        values = {"__LOOP_HEALTH_HELPER__": helper + "\n\n", "__LOOP_HEALTH_CALL__": LOOP_HEALTH_CALL}
+    else:
+        values = {"__LOOP_HEALTH_HELPER__": "", "__LOOP_HEALTH_CALL__": ""}
+    for placeholder, value in values.items():
+        rendered = rendered.replace(placeholder + "\n", value)
     return rendered
 
 
-def _add_loop_health_to_gate(rendered: str, data_dir: Path) -> str:
-    """Herald only: gate prints the loop-health report line before wakeAgent."""
-    helper = (data_dir / "gate_loop_health_helper.py.snippet").read_text(encoding="utf-8")
-    main_anchor = "def main() -> int:\n"
-    tail_anchor = '    print(json.dumps({"wakeAgent": wake}))\n'
-    if rendered.count(main_anchor) != 1 or rendered.count(tail_anchor) != 1:
-        raise SystemExit("gate.py.tmpl anchors for loop health not found")
-    rendered = rendered.replace(main_anchor, helper + "\n\n" + main_anchor)
-    return rendered.replace(
-        tail_anchor,
-        "    health = loop_health_report(client)\n"
-        '    print(json.dumps({"loop_health": health}))\n'
-        '    if health.get("status") == "degraded":\n'
-        "        wake = True\n" + tail_anchor,
-    )
+# Herald only (PERSO-816): the gate prints the loop-health report line before
+# the final wakeAgent line and wakes when the loop is degraded.
+LOOP_HEALTH_PLACEHOLDERS = ("__LOOP_HEALTH_HELPER__", "__LOOP_HEALTH_CALL__")
+LOOP_HEALTH_CALL = (
+    "    health = loop_health_report(client)\n"
+    '    print(json.dumps({"loop_health": health}))\n'
+    '    if health.get("status") == "degraded":\n'
+    "        wake = True\n"
+)
 
 
 def render_herald_loop_health(data_dir: Path) -> str:
