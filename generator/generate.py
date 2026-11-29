@@ -199,6 +199,19 @@ def _render_server(name: str, url: str, headers: list[tuple[str, str]], include:
     return lines
 
 
+# Herald only (PERSO-816): the gate prints the loop-health report line before
+# the final wakeAgent line and wakes when the loop is degraded. The check runs
+# even when `wake` is already True, on purpose: Hermes injects the full gate
+# stdout into the digest prompt, so the report must be there on every run.
+LOOP_HEALTH_PLACEHOLDERS = ("__LOOP_HEALTH_HELPER__", "__LOOP_HEALTH_CALL__")
+LOOP_HEALTH_CALL = (
+    "    health = loop_health_report(client)\n"
+    '    print(json.dumps({"loop_health": health}))\n'
+    '    if health.get("status") == "degraded":\n'
+    "        wake = True\n"
+)
+
+
 def render_gate_script(role_cfg: dict, data_dir: Path) -> str:
     """Render dist/<role>/scripts/gate.py from the shared template.
 
@@ -222,17 +235,6 @@ def render_gate_script(role_cfg: dict, data_dir: Path) -> str:
     for placeholder, value in values.items():
         rendered = rendered.replace(placeholder + "\n", value)
     return rendered
-
-
-# Herald only (PERSO-816): the gate prints the loop-health report line before
-# the final wakeAgent line and wakes when the loop is degraded.
-LOOP_HEALTH_PLACEHOLDERS = ("__LOOP_HEALTH_HELPER__", "__LOOP_HEALTH_CALL__")
-LOOP_HEALTH_CALL = (
-    "    health = loop_health_report(client)\n"
-    '    print(json.dumps({"loop_health": health}))\n'
-    '    if health.get("status") == "degraded":\n'
-    "        wake = True\n"
-)
 
 
 def render_herald_loop_health(data_dir: Path) -> str:
