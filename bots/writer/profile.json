@@ -11,6 +11,7 @@
       "gmail.read_email",
       "linear.issue.create",
       "linear.issue.update",
+      "linear.issue.comment",
       "linear.document.create",
       "linear.document.update",
       "linear.get_issue",
