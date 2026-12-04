@@ -42,6 +42,8 @@ INSTRUCTION_NON_TOOLS = frozenset(
         "act",
         "answer",
         "archive",
+        "artifacts_in",
+        "artifacts_out",
         "brain_head",
         "coordinator",
         "created_at",
@@ -55,6 +57,7 @@ INSTRUCTION_NON_TOOLS = frozenset(
         "keep",
         "label",
         "limit",
+        "linear_issue",
         "notification",
         "outcome",
         "re",
@@ -926,6 +929,9 @@ PLANNER_DECISION_LOOKUP_MARKERS = (
     "`brain_search`",
     "`brain_get`",
     "state that no rule exists when",
+    "recheck_reason",
+    "recheck_capped",
+    "source_url_id",
 )
 
 WRITER_GUARD_MARKERS = (
@@ -934,14 +940,20 @@ WRITER_GUARD_MARKERS = (
     "source-url-id",
     "identity mismatch",
     "Failed writes become questions",
+    "The server refuses the plan mark",
 )
 
 SCOUT_LINEAR_MARKERS = (
     "Someday",
     "Waiting",
-    "In Progress",
-    "Todo",
-    "not `completed` and not `canceled`",
+    "Backlog",
+    "Blocked",
+    "In Review",
+    "Cancelled",
+    "Closed",
+    "description",
+    "recheck_escalations",
+    "recheck_capped",
     "only Todo and In Progress",
 )
 

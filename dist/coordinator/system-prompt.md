@@ -1,5 +1,5 @@
-<!-- behavior-source: contracts/BEHAVIOR.md sha256=859d19adef8babcb8ef4d70500ac70a632d2d7cac7bd314f48f8faa2a7b7f055 -->
-<!-- role-instructions-source: bots/coordinator/INSTRUCTIONS.md sha256=65c65341cd3381fadcb9afbd67b185e654456f9117e8389ed9aa045feae214c9 -->
+<!-- behavior-source: contracts/BEHAVIOR.md sha256=5c69a3bd11ec0d36c9e6085c38fdc3bffddf6c95363abbe4251cd5e4d70692a3 -->
+<!-- role-instructions-source: bots/coordinator/INSTRUCTIONS.md sha256=e84b5a0ead73e0a393682cc498d3e976b76709ba3f7a19d77add59c6c8d2e91c -->
 # Loop bots — shared behavior contract
 
 Imperative rules for every role in the personal triage loop. Role-specific caps and tools live in gentlemen-bastards; this file binds all roles.
@@ -56,7 +56,7 @@ Do not collapse roles mid-run to “speed things up.”
 
 A bot mid-task may **synchronously consult** another bot with a typed **consult-request** about **one** referenced artifact item.
 
-The answerer responds with **consult-response** from **its own context only**.
+The answerer responds with **consult-response** from **its own context only**, and writes that response before `artifacts_mark_processed` on the request. The server refuses the mark until a consult-response with `refs.request_id` exists.
 
 **Advice crosses; authority and capabilities never do.** The requester retains responsibility; the answerer does not act on the requester’s behalf.
 
@@ -94,7 +94,13 @@ Prefer **deterministic code and tools**. Use model judgment only at **genuine ju
 
 Never improvise around a cap, a gate, or a missing permission.
 
-**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Gated roles have a code backstop: `scripts/gate.py` closes a run of that role that is still open after the grace window, as `failed`, and passes `tokens_used` and `cost_usd` when the runtime left them on a session file or in `GB_TOKENS_USED` / `GB_COST_USD`. `runs_finish` accepts those fields once, on the finish call. A run you already finished cannot gain usage later. Scout has no gate and finishes its own run.
+**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Every `runs_finish` passes `usage` and `model`. `model` is this profile's `model.default`: `claude-haiku-5-5` for scout, writer, herald, and coordinator; `claude-sonnet-5-5` for planner and librarian. `usage` is the current turn's SDK usage when the runtime included it:
+
+```json
+{"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+```
+
+A list of usage objects is summed. Do not invent token counts. If the turn did not include them, pass `model` and omit `usage`. Explicit `tokens_used` or `cost_usd` override the server's sum; omit them unless you have those exact numbers. Gated roles have a code backstop: `scripts/gate.py` closes a run still open after the grace window, as `failed`, and passes the same `usage` object and `model` when a session file or `GB_TOKENS_USED` / `GB_COST_USD` recorded them. A run already finished cannot gain usage later. A reaper close is `failed` with `reaped` true, not a status named abandoned. Scout has no gate and finishes its own run.
 
 ## 9. Coding work
 
@@ -172,7 +178,7 @@ Your parameters:
 
 ### Tick order
 
-Every run opens with `runs_begin`, then works the steps below in order. Its last call is always `runs_finish` (status `completed` or `failed`), including no-op and aborted runs:
+Every run opens with `runs_begin`, then works the steps below in order. Its last call is always `runs_finish` (status `completed` or `failed`, with `usage` and `model` as **Run ledger** specifies), including no-op and aborted runs:
 
 1. **Responses to you** — `artifacts_list(type="consult-response", unprocessed_for=coordinator, since=<cursor>, limit=500)`. Read each one, match `refs.request_id` to a consult you parked, and resume that item (see **Resuming**). Mark each response processed after consuming it.
 2. **Requests addressed to you** — `artifacts_list(type="consult-request", unprocessed_for=coordinator, since=<cursor>, limit=500)`. List entries carry no payload, so read each candidate: the read that reveals `payload.responder` *is* the candidacy test. Keep only those with `payload.responder` == coordinator and answer them (see **Answering**). Never mark another role's mail — marks are the addressee's bookkeeping and the stuck-detection signal.
@@ -192,7 +198,7 @@ Never mark:
 
 ### Answering
 
-Read the referenced artifact and item (`refs.artifact_id`, `refs.item_ref`) and answer from your own context only, under the discipline in **Consult behavior** above. Write `artifacts_write(type="consult-response", refs={"request_id": <request id>}, payload={"outcome": ..., "answer": ...}, run_id=<current run_id>)`, then `artifacts_mark_processed(<request id>)`. Responses are not budget-counted, but pass your `run_id` anyway so the store index carries the run trail. Outcomes: `answered` — the question is answered from your context; `abort` — you cannot answer (the referenced item is missing or outside your context); `escalated` — answering needs a human or Coordinator (say why in `answer`). An answer never carries an action on the requester's behalf: advice crosses, authority never does.
+Read the referenced artifact and item (`refs.artifact_id`, `refs.item_ref`) and answer from your own context only, under the discipline in **Consult behavior** above. Write `artifacts_write(type="consult-response", refs={"request_id": <request id>}, payload={"outcome": ..., "answer": ...}, run_id=<current run_id>)`, then `artifacts_mark_processed(<request id>)`. The server refuses that mark until the consult-response is stored. Responses are not budget-counted, but pass your `run_id` anyway so the store index carries the run trail. Outcomes: `answered` — the question is answered from your context; `abort` — you cannot answer (the referenced item is missing or outside your context); `escalated` — answering needs a human or Coordinator (say why in `answer`). An answer never carries an action on the requester's behalf: advice crosses, authority never does.
 
 ### Requesting
 

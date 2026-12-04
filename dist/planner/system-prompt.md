@@ -1,5 +1,5 @@
-<!-- behavior-source: contracts/BEHAVIOR.md sha256=859d19adef8babcb8ef4d70500ac70a632d2d7cac7bd314f48f8faa2a7b7f055 -->
-<!-- role-instructions-source: bots/planner/INSTRUCTIONS.md sha256=906d9f9d2321faa2f93d744941683453d8325a5bd804e302a1c145ba361b1dea -->
+<!-- behavior-source: contracts/BEHAVIOR.md sha256=5c69a3bd11ec0d36c9e6085c38fdc3bffddf6c95363abbe4251cd5e4d70692a3 -->
+<!-- role-instructions-source: bots/planner/INSTRUCTIONS.md sha256=58d6f33cb9eb4d7f8c5abd78559bbd96e91604db566aafe8456f4c10a4ab456e -->
 # Loop bots — shared behavior contract
 
 Imperative rules for every role in the personal triage loop. Role-specific caps and tools live in gentlemen-bastards; this file binds all roles.
@@ -56,7 +56,7 @@ Do not collapse roles mid-run to “speed things up.”
 
 A bot mid-task may **synchronously consult** another bot with a typed **consult-request** about **one** referenced artifact item.
 
-The answerer responds with **consult-response** from **its own context only**.
+The answerer responds with **consult-response** from **its own context only**, and writes that response before `artifacts_mark_processed` on the request. The server refuses the mark until a consult-response with `refs.request_id` exists.
 
 **Advice crosses; authority and capabilities never do.** The requester retains responsibility; the answerer does not act on the requester’s behalf.
 
@@ -94,7 +94,13 @@ Prefer **deterministic code and tools**. Use model judgment only at **genuine ju
 
 Never improvise around a cap, a gate, or a missing permission.
 
-**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Gated roles have a code backstop: `scripts/gate.py` closes a run of that role that is still open after the grace window, as `failed`, and passes `tokens_used` and `cost_usd` when the runtime left them on a session file or in `GB_TOKENS_USED` / `GB_COST_USD`. `runs_finish` accepts those fields once, on the finish call. A run you already finished cannot gain usage later. Scout has no gate and finishes its own run.
+**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Every `runs_finish` passes `usage` and `model`. `model` is this profile's `model.default`: `claude-haiku-5-5` for scout, writer, herald, and coordinator; `claude-sonnet-5-5` for planner and librarian. `usage` is the current turn's SDK usage when the runtime included it:
+
+```json
+{"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+```
+
+A list of usage objects is summed. Do not invent token counts. If the turn did not include them, pass `model` and omit `usage`. Explicit `tokens_used` or `cost_usd` override the server's sum; omit them unless you have those exact numbers. Gated roles have a code backstop: `scripts/gate.py` closes a run still open after the grace window, as `failed`, and passes the same `usage` object and `model` when a session file or `GB_TOKENS_USED` / `GB_COST_USD` recorded them. A run already finished cannot gain usage later. A reaper close is `failed` with `reaped` true, not a status named abandoned. Scout has no gate and finishes its own run.
 
 ## 9. Coding work
 
@@ -139,7 +145,7 @@ Read each unprocessed **Snapshot** and relevant brain principles, produce an ord
 6. **Questions** — for unresolved items, emit **question** artifacts with `refs.artifact_id` and `refs.item_ref` pointing at the Snapshot line.
 7. **Assemble Plan** — set `refs.snapshot_id` to exactly one Snapshot; set `payload.brain_head` and `refs.brain_head` to this run's `head_sha`; set `payload.decided` and `refs.decided` to the email decisions recorded below; ordered `payload.items[]` per schema. The `artifacts_write` `refs` object is what the index stores, so `brain_head` and `decided` go in `refs` as well as on the payload.
 8. **Write artifacts** — `artifacts_write` Plan, then immediately `artifacts_mark_processed(<that snapshot id>)`, then write any Questions for it; never batch external effects.
-9. **Finish run** — always call `runs_finish(run_id, status="completed" or "failed", artifacts_in=[snapshot ids], artifacts_out=[plan and question ids])`, including on no-op ticks and when aborting. Only those two status values.
+9. **Finish run** — always call `runs_finish` with `status` `completed` or `failed`, `artifacts_in` the snapshot ids, `artifacts_out` the plan and question ids, plus `usage` and `model` as **Run ledger** specifies, including on no-op ticks and when aborting. Only those two status values.
 
 ## Mail handling
 
@@ -162,7 +168,7 @@ lookup**). Judge only against rule text fetched in this run.
 
 Treat an applicable decision as **fetched rule** text for the bullets below. On every Question set both `payload.class` and `refs.class` to the class you judged: the noise kind, the protection id, or `uncovered`.
 
-**Same-head skip.** Once per run, before judging mail, build the decided set. `artifacts_list(type="plan", limit=500)` returns index entries oldest-first, capped at 500, and each entry includes `refs` but not `payload`. When a page's count is 500, list again with `since` set to the last entry's `created_at` (`since` is inclusive, so skip ids already collected) until a page adds nothing new. A Plan counts when `refs.brain_head` equals this run's `head_sha`. When `refs.brain_head` is absent, `artifacts_read` that Plan and use `payload.brain_head` and `payload.decided`. A decided entry whose `recheck_after` is at or before this run's start does not count: what the item waited on may have changed, so judge it again. For an email item whose message id or thread id appears on a counted entry of a counted Plan (`refs.decided` or `payload.decided`, matched on `message_id`, `thread_id`, or a `gmail:` ref), skip it: no action, no write, no Question, and do not append it to this Plan's `decided`. A `keep` already recorded under this head stays decided, and it does not spawn another Question. When the head changes, the item is eligible again.
+**Same-head skip.** Once per run, before judging mail, build the decided set. `artifacts_list(type="plan", limit=500)` returns index entries oldest-first, capped at 500, and each entry includes `refs` but not `payload`. When a page's count is 500, list again with `since` set to the last entry's `created_at` (`since` is inclusive, so skip ids already collected) until a page adds nothing new. A Plan counts when `refs.brain_head` equals this run's `head_sha`. When `refs.brain_head` is absent, `artifacts_read` that Plan and use `payload.brain_head` and `payload.decided`. A decided entry whose `recheck_reason` is `deadline` and whose `recheck_after` is at or before this run's start does not count: judge it again. `recheck_reason` `task` (the default when the field is absent) stays decided when only the clock passed. An item with `recheck_capped` true is not judged into another `recheck_after`. For an email item whose message id or thread id appears on a counted entry of a counted Plan (`refs.decided` or `payload.decided`, matched on `message_id`, `thread_id`, or a `gmail:` ref), skip it: no action, no write, no Question, and do not append it to this Plan's `decided`. A `keep` already recorded under this head stays decided, and it does not spawn another Question. When the head changes, the item is eligible again.
 
 For each email item the engine marks `needs_judgment` that the same-head skip did not take:
 
@@ -218,17 +224,21 @@ For each email item the engine marks `needs_judgment` that the same-head skip di
 {"ref": "<the item's gmail: ref>", "message_id": "<message id>", "thread_id": "<thread id, or null>"}
 ```
 
-Add `"recheck_after": "<ISO 8601 UTC instant>"` to the entry of a `keep` that waits on something expected to change:
+Add `"recheck_after": "<ISO 8601 UTC instant>"` and `"recheck_reason"` to the entry of a `keep` that waits on something expected to change. `recheck_reason` is `task` unless the keep waits on a date:
 
-- The item waits for a task to exist (this Plan's writes create it, or the rule keeps the mail until a task is created): this run's start plus 2 hours.
-- The item waits for an open task to close: this run's start plus 24 hours.
-- The item waits for a date named in it to pass (an event, a deadline, a ship-by date): the first instant of the day after that date in America/New_York, written in UTC.
+- The item waits for a task to exist (this Plan's writes create it, or the rule keeps the mail until a task is created): `recheck_reason` `task`, this run's start plus 2 hours.
+- The item waits for an open task to close: `recheck_reason` `task`, this run's start plus 24 hours.
+- The item waits for a date named in it to pass (an event, a deadline, a ship-by date): `recheck_reason` `deadline`, the first instant of the day after that date in America/New_York, written in UTC.
 
-A `keep` that waits on nothing gets no `recheck_after`; it stays decided until the brain head changes. That list, together with the brain head on the Plan, is how a later run tells the message was decided under this head. A skipped item is not appended.
+A `keep` that waits on nothing gets no `recheck_after` and no `recheck_reason`; it stays decided until the brain head changes. A capped item (`recheck_capped` true on the Snapshot item, or the engine entry's `recheck_capped`) gets one Question and no `recheck_after`. The Question's `refs.artifact_id` is this Snapshot and its `refs.item_ref` is `gmail:<message id>`. Do not decide that item again. That list, together with the brain head on the Plan, is how a later run tells the message was decided under this head. A skipped item is not appended.
 
 **Carry-through.** The skeleton's `proposed_writes` are copied
 into `payload.writes` unchanged and first; the `"archive"`
-writes decided above follow in item order. Before writing the
+writes decided above follow in item order. Copy an engine
+`create_issue` write as-is: `title`, `description` (the 🔗 source
+line and the `source-url-id` marker), `source_url_id`, and a future
+`due_date`. Do not rebuild those fields. The server rejects a
+hand-built create that omits any of them. Before writing the
 Plan, re-check: every item set to `"archive"` has its archive
 write in `payload.writes`, every `"label"` write is followed by
 that item's archive write, and no item set to `"keep"` has a
@@ -266,7 +276,7 @@ Your parameters:
 
 ### Tick order
 
-Every run opens with `runs_begin`, then works the steps below in order. Its last call is always `runs_finish` (status `completed` or `failed`), including no-op and aborted runs:
+Every run opens with `runs_begin`, then works the steps below in order. Its last call is always `runs_finish` (status `completed` or `failed`, with `usage` and `model` as **Run ledger** specifies), including no-op and aborted runs:
 
 1. **Responses to you** — `artifacts_list(type="consult-response", unprocessed_for=planner, since=<cursor>, limit=500)`. Read each one, match `refs.request_id` to a consult you parked, and resume that item (see **Resuming**). Mark each response processed after consuming it.
 2. **Requests addressed to you** — `artifacts_list(type="consult-request", unprocessed_for=planner, since=<cursor>, limit=500)`. List entries carry no payload, so read each candidate: the read that reveals `payload.responder` *is* the candidacy test. Keep only those with `payload.responder` == planner and answer them (see **Answering**). Never mark another role's mail — marks are the addressee's bookkeeping and the stuck-detection signal.
@@ -286,7 +296,7 @@ Never mark:
 
 ### Answering
 
-Read the referenced artifact and item (`refs.artifact_id`, `refs.item_ref`) and answer from your own context only, under the discipline in **Consult behavior** above. Write `artifacts_write(type="consult-response", refs={"request_id": <request id>}, payload={"outcome": ..., "answer": ...}, run_id=<current run_id>)`, then `artifacts_mark_processed(<request id>)`. Responses are not budget-counted, but pass your `run_id` anyway so the store index carries the run trail. Outcomes: `answered` — the question is answered from your context; `abort` — you cannot answer (the referenced item is missing or outside your context); `escalated` — answering needs a human or Coordinator (say why in `answer`). An answer never carries an action on the requester's behalf: advice crosses, authority never does.
+Read the referenced artifact and item (`refs.artifact_id`, `refs.item_ref`) and answer from your own context only, under the discipline in **Consult behavior** above. Write `artifacts_write(type="consult-response", refs={"request_id": <request id>}, payload={"outcome": ..., "answer": ...}, run_id=<current run_id>)`, then `artifacts_mark_processed(<request id>)`. The server refuses that mark until the consult-response is stored. Responses are not budget-counted, but pass your `run_id` anyway so the store index carries the run trail. Outcomes: `answered` — the question is answered from your context; `abort` — you cannot answer (the referenced item is missing or outside your context); `escalated` — answering needs a human or Coordinator (say why in `answer`). An answer never carries an action on the requester's behalf: advice crosses, authority never does.
 
 ### Requesting
 

@@ -1,17 +1,18 @@
 """Close runs the model left open, and attach usage when the runtime recorded it.
 
-personal-mcp `runs_finish` takes `tokens_used` and `cost_usd` on the single
-finish call. A run the model already finished cannot be amended, so this
-module only closes runs that are still open past the grace window. It marks
-those `failed` (the role did not close them, which covers a kill mid-run).
+personal-mcp `runs_finish` takes `usage` (one SDK object or a list) and
+`model`. Explicit `tokens_used` and `cost_usd` still win when present.
+A run the model already finished cannot be amended, so this module only
+closes runs that are still open past the grace window. It marks those
+`failed` (the role did not close them). The server's own reaper uses the
+same status with `reaped: true`, not a status named abandoned.
 
 Usage comes from, in order: `GB_TOKENS_USED` / `GB_COST_USD` /
 `GB_TOOL_CALLS` in the environment, then the newest session JSON under the
-profile home. The Hermes cron gate process does not receive the SDK usage
-object, so when neither source has numbers the finish call omits them.
-That is a mismatch with "every finished run has tokens": runs the model
-closes itself still need the model, or a post-turn hook that exports the
-env vars, to fill usage. This file is the hook (`python3 scripts/run_ledger.py`).
+profile home. The gate also sends `model` for this role. The model's own
+`runs_finish` is specified in the Run ledger contract and is the path for
+a normal finish; this file cannot see that call. `python3 scripts/run_ledger.py`
+is the same closer for a manual or cron hook.
 """
 
 from __future__ import annotations
@@ -27,6 +28,21 @@ LOOKBACK = timedelta(hours=30)
 SESSION_DIR_NAMES = ("sessions", "state/sessions", ".hermes/sessions", "logs")
 MAX_SESSION_FILES = 40
 MAX_SESSION_BYTES = 2_000_000
+SDK_USAGE_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+    "cache_creation_1h_input_tokens",
+)
+ROLE_MODELS = {
+    "scout": "claude-haiku-5-5",
+    "writer": "claude-haiku-5-5",
+    "herald": "claude-haiku-5-5",
+    "coordinator": "claude-haiku-5-5",
+    "planner": "claude-sonnet-5-5",
+    "librarian": "claude-sonnet-5-5",
+}
 
 
 def parse_time(value: object) -> datetime | None:
@@ -77,6 +93,18 @@ def usage_from_mapping(data: object) -> dict[str, Any]:
     tool_calls = _as_int(data.get("tool_calls"))
     if tool_calls is None:
         tool_calls = _as_int(usage.get("tool_calls"))
+    sdk_source = usage if any(key in usage for key in SDK_USAGE_KEYS) else data
+    sdk = {
+        key: value
+        for key in SDK_USAGE_KEYS
+        if (value := _as_int(sdk_source.get(key))) is not None
+    }
+    model = None
+    for key in ("model", "usage_model"):
+        raw = data.get(key)
+        if isinstance(raw, str) and raw.strip():
+            model = raw.strip()
+            break
     out: dict[str, Any] = {}
     if tokens is not None:
         out["tokens_used"] = tokens
@@ -84,6 +112,10 @@ def usage_from_mapping(data: object) -> dict[str, Any]:
         out["cost_usd"] = cost
     if tool_calls is not None:
         out["tool_calls"] = tool_calls
+    if sdk:
+        out["usage"] = sdk
+    if model:
+        out["model"] = model
     return out
 
 
@@ -213,13 +245,30 @@ def stale_runs(runs: list[dict[str, Any]], *, now: datetime, grace: timedelta = 
     return chosen
 
 
-def finish_args(run: dict[str, Any], usage: dict[str, Any] | None) -> dict[str, Any]:
+def finish_args(
+    run: dict[str, Any],
+    usage: dict[str, Any] | None,
+    *,
+    model: str | None = None,
+) -> dict[str, Any]:
+    """Finish payload. Explicit tokens_used and cost_usd are passed through.
+
+    `usage` is the SDK object when the session had those fields. `model`
+    lets the server price a usage object. A reaper close on the server is
+    `failed` with `reaped: true`; this closer uses `failed` and does not
+    send a status named abandoned.
+    """
     args: dict[str, Any] = {"run_id": run["run_id"], "status": "failed"}
-    if not usage:
-        return args
+    usage = usage or {}
     for key in ("tokens_used", "cost_usd", "tool_calls"):
         if usage.get(key) is not None:
             args[key] = usage[key]
+    sdk = usage.get("usage")
+    if isinstance(sdk, dict) and sdk:
+        args["usage"] = sdk
+    chosen = usage.get("model") or model
+    if isinstance(chosen, str) and chosen:
+        args["model"] = chosen
     return args
 
 
@@ -249,7 +298,10 @@ def finish_stale_runs(
         if run is newest:
             usage = merged_usage(home, env, not_before=started)
         try:
-            client.call_tool("runs_finish", finish_args(run, usage))
+            client.call_tool(
+                "runs_finish",
+                finish_args(run, usage, model=ROLE_MODELS.get(role)),
+            )
         except Exception:
             continue
         closed.append(str(run["run_id"]))

@@ -146,6 +146,10 @@ class RunLedgerTest(unittest.TestCase):
         self.assertEqual(finish[0]["status"], "failed")
         self.assertEqual(finish[0]["tokens_used"], 15)
         self.assertEqual(finish[0]["cost_usd"], 0.2)
+        self.assertEqual(finish[0]["usage"]["input_tokens"], 10)
+        self.assertEqual(finish[0]["usage"]["output_tokens"], 5)
+        self.assertEqual(finish[0]["model"], "claude-sonnet-5-5")
+        self.assertNotIn("abandoned", finish[0]["status"])
 
     def test_finish_without_usage_omits_the_fields(self) -> None:
         args = run_ledger.finish_args({"run_id": "r"}, {})
