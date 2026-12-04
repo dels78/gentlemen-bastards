@@ -1,5 +1,5 @@
-<!-- behavior-source: contracts/BEHAVIOR.md sha256=5a0247d4654cc256cd1d9501c6c479dca0220d2fa6ead3a9a478a79292f583d8 -->
-<!-- role-instructions-source: bots/herald/INSTRUCTIONS.md sha256=9bc213c7085e1c934c6b91bcb2be1dd00397a90a19af5c17be8afe590dd9bb46 -->
+<!-- behavior-source: contracts/BEHAVIOR.md sha256=859d19adef8babcb8ef4d70500ac70a632d2d7cac7bd314f48f8faa2a7b7f055 -->
+<!-- role-instructions-source: bots/herald/INSTRUCTIONS.md sha256=3f36afc0c06c7f6d597661f4a43bd41286c3a67f571b0038f4e705e5bcd1b6e9 -->
 # Loop bots — shared behavior contract
 
 Imperative rules for every role in the personal triage loop. Role-specific caps and tools live in gentlemen-bastards; this file binds all roles.
@@ -94,6 +94,8 @@ Prefer **deterministic code and tools**. Use model judgment only at **genuine ju
 
 Never improvise around a cap, a gate, or a missing permission.
 
+**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Gated roles have a code backstop: `scripts/gate.py` closes a run of that role that is still open after the grace window, as `failed`, and passes `tokens_used` and `cost_usd` when the runtime left them on a session file or in `GB_TOKENS_USED` / `GB_COST_USD`. `runs_finish` accepts those fields once, on the finish call. A run you already finished cannot gain usage later. Scout has no gate and finishes its own run.
+
 ## 9. Coding work
 
 Delegate **settled, bounded implementation** to **Cursor cloud agents** (`composer-2.5`) from **self-contained spec files**, per **dotai's established cursor-delegate pattern** (external reference: `shared/docs/notes/cursor-delegate.md` in the dotai repo).
@@ -135,7 +137,7 @@ Turn **Receipts** and peer **Reports** into batched **Reports** for Martin's dig
 3. **Deterministic aggregation** — group by domain (mail actions, Linear, system health); sort by urgency then time.
 4. **Urgency gate (deterministic)** — only items flagged `urgent` in source artifacts or matching dotai urgent rules may trigger realtime delivery.
 5. **Judgment point** — model may polish digest prose; must not invent facts not present in inputs.
-6. **Compose Report** — `payload.sections[]` per `protocol/schemas/report.schema.json`; include open Questions pointers by reference id only.
+6. **Compose Report** — `payload.sections[]` per `protocol/schemas/report.schema.json`; include open Questions pointers by reference id only. Archived mail and any other real-content item is not a message id alone. Each such highlight is one line: sender, subject, and a one-line summary, in that order (`**<sender>** — <subject> — <one-line summary>`). Resolve the three from the Snapshot item behind the Receipt (the Plan's snapshot and the gmail ref). If a read cannot supply sender or subject, write `unknown sender` or `unknown subject` and still include the summary you do have. Do not invent a sender, a subject, or a summary.
 7. **Batch publish** — write the digest **report** via artifacts store (delivery to Muse/UI is downstream of the artifact).
 8. **Urgent path** — for items passing the urgency gate, flag each in the Report's urgent section with a terse summary and its artifact ids; Muse delivers flagged items immediately (Herald holds no messaging surface in v1). Never spam per-event noise.
 

@@ -15,7 +15,7 @@ Watch **Questions**, run state, and schedules; nudge stuck bots; aggregate human
 ## Working method
 
 1. **Interval tick** — every `5m`, inspect queues and bot heartbeats (`schedule.inspect`).
-2. **Deterministic routing** — classify Questions: human decision → Muse path (including **brain-proposal approvals** developed by Librarian); bot retry → `schedule.nudge`; transient failure → `schedule.retry` with backoff caps.
+2. **Deterministic routing** — classify Questions: human decision → Muse path (including **brain-proposal approvals** developed by Librarian); bot retry → `schedule.nudge`; transient failure → `schedule.retry` with backoff caps. **Dedupe before you write or route.** Page questions with `artifacts_list(type="question", limit=500)` and `since` when a page is full. Two questions are the same when `refs.item_ref` and the class (`refs.class`, else `payload.class`) match. Do not write a duplicate, and collapse a batch for Muse to one entry per item and class. When you create a question, set both `refs.class` and `payload.class`. After you route a question (or drop it as a duplicate), `artifacts_mark_processed` it in this run so the gate does not wake you on it again.
 3. **Stuck detection** — if a bot misses SLA, nudge once, then retry; after cap, emit health **report** section and hold.
 4. **Judgment point** — model may summarize health Reports; must not invent ledger facts.
 5. **Human queue** — batch Questions for Muse, including brain record create/amend/supersede/archive approvals (Herald renders; you do not WhatsApp Martin).

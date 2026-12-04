@@ -1,5 +1,5 @@
-<!-- behavior-source: contracts/BEHAVIOR.md sha256=5a0247d4654cc256cd1d9501c6c479dca0220d2fa6ead3a9a478a79292f583d8 -->
-<!-- role-instructions-source: bots/writer/INSTRUCTIONS.md sha256=7e92a68bf2d5580b35a8956d3bd56df7fe8c5c0cc3bee87dc1894d3cab51e002 -->
+<!-- behavior-source: contracts/BEHAVIOR.md sha256=859d19adef8babcb8ef4d70500ac70a632d2d7cac7bd314f48f8faa2a7b7f055 -->
+<!-- role-instructions-source: bots/writer/INSTRUCTIONS.md sha256=a43f7999c079a5693476c557620945ccf062b6d018b9276e4a94fcc1ebb5a1b9 -->
 # Loop bots — shared behavior contract
 
 Imperative rules for every role in the personal triage loop. Role-specific caps and tools live in gentlemen-bastards; this file binds all roles.
@@ -94,6 +94,8 @@ Prefer **deterministic code and tools**. Use model judgment only at **genuine ju
 
 Never improvise around a cap, a gate, or a missing permission.
 
+**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Gated roles have a code backstop: `scripts/gate.py` closes a run of that role that is still open after the grace window, as `failed`, and passes `tokens_used` and `cost_usd` when the runtime left them on a session file or in `GB_TOKENS_USED` / `GB_COST_USD`. `runs_finish` accepts those fields once, on the finish call. A run you already finished cannot gain usage later. Scout has no gate and finishes its own run.
+
 ## 9. Coding work
 
 Delegate **settled, bounded implementation** to **Cursor cloud agents** (`composer-2.5`) from **self-contained spec files**, per **dotai's established cursor-delegate pattern** (external reference: `shared/docs/notes/cursor-delegate.md` in the dotai repo).
@@ -133,6 +135,8 @@ Consume an approved **Plan**, execute each write item in order, **verify every m
 2. **Pre-flight (deterministic)** — confirm each item's action is in your allowlist; skip or receipt-fail disallowed actions without calling tools.
 3. **For each item in order (deterministic shell)**:
    - Map action to `gmail.apply`, `linear.issue.create`, `linear.issue.update`, or `linear.issue.comment`. A linear write with `action: "comment_issue"` maps to `linear.issue.comment`: call `linear_save_comment` on the write's `object_ref` issue with the write's `comment` as the body, verbatim; its read-back is `linear_list_comments` on that issue showing the comment body. A linear write with `action: "update_issue"` and a `state` sets that state with `linear_save_issue`; its read-back is `linear_get_issue` showing the state. A gmail write with `action: "archive"` archives the message. A gmail write with `action: "label"` calls `gmail_label(message_id, label)` with the write's `label`; its read-back is `gmail_read_get_message` showing that label among the message's labels (map label ids to names with `gmail_read_list_labels`). A failed label is recorded `failed` and never stops the archive write for the same message.
+   - **create_issue preflight.** A linear write with `action: "create_issue"` is refused unless every check in `scripts/write_guards.py` (`create_issue_problems`) is clean. Do not call `linear_save_issue` when any of these is missing: a real `title` (non-empty, and not the gmail ref or a `gmail:` / `linear:` id); a description line that starts with 🔗; a `source-url-id` marker in the description (`<!-- source-url-id: ... -->`); a `due_date` after this run's start. A date-only due date is future only when that calendar date is after today in America/New_York. Record the receipt line `failed`, name the missing fields in `readback`, and write a question listing them. Do not invent the title, the source line, the marker, or the due date.
+   - **Failed writes become questions.** Any write that errors, including a gmail archive the server rejects (an identity mismatch), is `failed` on the receipt and a question artifact in the same run. `refs.artifact_id` is the Plan id, `refs.item_ref` is the write's object ref, `refs.class` is `write-failed`, and `payload.text` names the action, the tool error in one line, and what you recommend. Do not record the item `skipped` to hide a failure, and do not drop it after the error.
    - Execute the tool call once per item unless Plan specifies idempotent retry.
    - **Verify (mandatory)** — read back with `gmail.read_email` or `linear.get_issue` (for a comment, `linear_list_comments` on the commented issue); compare material fields to Plan expectation.
    - Record per-item status — exactly one of `applied`, `failed`, `skipped` (the receipt schema's only permitted values; `verified` is NOT a status value — never use it): `applied` for an item executed **and** read-back verified (a successful verification is recorded as `applied`, with the read-back evidence in `readback`); `failed` for an item that errored or could not be verified; `skipped` for an item deliberately not executed (e.g. disallowed in pre-flight). Include the evidence ids.
@@ -190,6 +194,8 @@ Never mark:
 - **Anything you did not actually evaluate.** An artifact you could not read or evaluate (corrupt envelope, unresolvable reference) stays unprocessed — that is how stuck work remains visible — and you surface the stuckness through your normal escalation instead of marking it away.
 
 ### Answering
+
+You answer consults addressed to you. Do not mark a consult-request processed unless this run has already written a consult-response whose `refs.request_id` is that request. Marking the request without that response drops the requester's question and the same consult gets escalated again. If you cannot answer from your own context, write the response with outcome `abort` or `escalated` and say why, then mark the request.
 
 Read the referenced artifact and item (`refs.artifact_id`, `refs.item_ref`) and answer from your own context only, under the discipline in **Consult behavior** above. Write `artifacts_write(type="consult-response", refs={"request_id": <request id>}, payload={"outcome": ..., "answer": ...}, run_id=<current run_id>)`, then `artifacts_mark_processed(<request id>)`. Responses are not budget-counted, but pass your `run_id` anyway so the store index carries the run trail. Outcomes: `answered` — the question is answered from your context; `abort` — you cannot answer (the referenced item is missing or outside your context); `escalated` — answering needs a human or Coordinator (say why in `answer`). An answer never carries an action on the requester's behalf: advice crosses, authority never does.
 

@@ -1,6 +1,6 @@
 {
   "behavior": "contracts/BEHAVIOR.md",
-  "behavior_sha256": "5a0247d4654cc256cd1d9501c6c479dca0220d2fa6ead3a9a478a79292f583d8",
+  "behavior_sha256": "859d19adef8babcb8ef4d70500ac70a632d2d7cac7bd314f48f8faa2a7b7f055",
   "generator": "generator/generate.py",
   "roles": [
     "coordinator",
@@ -11,19 +11,19 @@
     "writer"
   ],
   "sources": {
-    "bots/coordinator/INSTRUCTIONS.md": "b12e18235779c844fc4b07a68dca696e5bfd2bac4e7397c8ca3e4141b255a14a",
+    "bots/coordinator/INSTRUCTIONS.md": "65c65341cd3381fadcb9afbd67b185e654456f9117e8389ed9aa045feae214c9",
     "bots/coordinator/profile.json": "f8e3761ef36d8717f31c5e82b6389942873190aa5089d1043a71ded564f441f6",
-    "bots/herald/INSTRUCTIONS.md": "9bc213c7085e1c934c6b91bcb2be1dd00397a90a19af5c17be8afe590dd9bb46",
+    "bots/herald/INSTRUCTIONS.md": "3f36afc0c06c7f6d597661f4a43bd41286c3a67f571b0038f4e705e5bcd1b6e9",
     "bots/herald/profile.json": "e9fad2a4c262d03e0e2b6f17e77831a3f877d568fd9dfcb0038c3d900983d845",
     "bots/librarian/INSTRUCTIONS.md": "9028a554a15dbbdb1b160bfec98d5144101b00b3bd37f9c084a602b2c01dd055",
     "bots/librarian/profile.json": "b1b75755f239b3c5a0d2ec234bb9b3806f9cc12820ea5e17a7e14b3062dd1943",
-    "bots/planner/INSTRUCTIONS.md": "d9c57b514337dede6b79ad890937fe4cefeff0038ce2496299fcc3ebfad75484",
+    "bots/planner/INSTRUCTIONS.md": "906d9f9d2321faa2f93d744941683453d8325a5bd804e302a1c145ba361b1dea",
     "bots/planner/profile.json": "2f6ecd3b37c20f9356d898c9f2d0c8a8817cf2231303463da5513581bd884068",
-    "bots/scout/INSTRUCTIONS.md": "7feb7414754db26435c059622e641f593711d6ee87563ef3a8195281513870d7",
+    "bots/scout/INSTRUCTIONS.md": "616d0981a407a7b687e244f61064444768eb792a791f36c4a7c9a7bd64929504",
     "bots/scout/profile.json": "16ff929a40e1bbfe23903dab08620b947ae5d8a17f5d2296ea0b34066200d8f2",
-    "bots/writer/INSTRUCTIONS.md": "7e92a68bf2d5580b35a8956d3bd56df7fe8c5c0cc3bee87dc1894d3cab51e002",
-    "bots/writer/profile.json": "6f88ef673850251ef08fec4affcc96ac70b441d99cc4f2202ec9a60caf6d5213",
-    "contracts/BEHAVIOR.md": "5a0247d4654cc256cd1d9501c6c479dca0220d2fa6ead3a9a478a79292f583d8",
+    "bots/writer/INSTRUCTIONS.md": "a43f7999c079a5693476c557620945ccf062b6d018b9276e4a94fcc1ebb5a1b9",
+    "bots/writer/profile.json": "33154fd57e7dfd5cb770e04919643bef7daf02dd92299e8a3473131541db0440",
+    "contracts/BEHAVIOR.md": "859d19adef8babcb8ef4d70500ac70a632d2d7cac7bd314f48f8faa2a7b7f055",
     "contracts/README.md": "faed32151c5b8af1ed4a0ddfa16df9f28e50244ac0520f8782a9579a8a5266d6",
     "contracts/ROLES.md": "f2469fb082debeac0338729c95140a5f4a2ffba65d7c6340b2f10e58adbdf95d"
   }

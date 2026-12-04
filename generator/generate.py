@@ -390,6 +390,13 @@ def generate(
                     render_gate_script(role_cfg, data_dir), encoding="utf-8"
                 )
                 gate_path.chmod(0o755)
+                for shared in ("run_ledger.py", "wake_rules.py", "write_guards.py"):
+                    shared_path = scripts_out / shared
+                    shared_path.write_text(
+                        (data_dir / shared).read_text(encoding="utf-8"),
+                        encoding="utf-8",
+                    )
+                    shared_path.chmod(0o755)
                 if role == "herald":
                     health_path = scripts_out / "loop_health.py"
                     health_path.write_text(

@@ -1,5 +1,5 @@
-<!-- behavior-source: contracts/BEHAVIOR.md sha256=5a0247d4654cc256cd1d9501c6c479dca0220d2fa6ead3a9a478a79292f583d8 -->
-<!-- role-instructions-source: bots/coordinator/INSTRUCTIONS.md sha256=b12e18235779c844fc4b07a68dca696e5bfd2bac4e7397c8ca3e4141b255a14a -->
+<!-- behavior-source: contracts/BEHAVIOR.md sha256=859d19adef8babcb8ef4d70500ac70a632d2d7cac7bd314f48f8faa2a7b7f055 -->
+<!-- role-instructions-source: bots/coordinator/INSTRUCTIONS.md sha256=65c65341cd3381fadcb9afbd67b185e654456f9117e8389ed9aa045feae214c9 -->
 # Loop bots — shared behavior contract
 
 Imperative rules for every role in the personal triage loop. Role-specific caps and tools live in gentlemen-bastards; this file binds all roles.
@@ -94,6 +94,8 @@ Prefer **deterministic code and tools**. Use model judgment only at **genuine ju
 
 Never improvise around a cap, a gate, or a missing permission.
 
+**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Gated roles have a code backstop: `scripts/gate.py` closes a run of that role that is still open after the grace window, as `failed`, and passes `tokens_used` and `cost_usd` when the runtime left them on a session file or in `GB_TOKENS_USED` / `GB_COST_USD`. `runs_finish` accepts those fields once, on the finish call. A run you already finished cannot gain usage later. Scout has no gate and finishes its own run.
+
 ## 9. Coding work
 
 Delegate **settled, bounded implementation** to **Cursor cloud agents** (`composer-2.5`) from **self-contained spec files**, per **dotai's established cursor-delegate pattern** (external reference: `shared/docs/notes/cursor-delegate.md` in the dotai repo).
@@ -131,7 +133,7 @@ Watch **Questions**, run state, and schedules; nudge stuck bots; aggregate human
 ## Working method
 
 1. **Interval tick** — every `5m`, inspect queues and bot heartbeats (`schedule.inspect`).
-2. **Deterministic routing** — classify Questions: human decision → Muse path (including **brain-proposal approvals** developed by Librarian); bot retry → `schedule.nudge`; transient failure → `schedule.retry` with backoff caps.
+2. **Deterministic routing** — classify Questions: human decision → Muse path (including **brain-proposal approvals** developed by Librarian); bot retry → `schedule.nudge`; transient failure → `schedule.retry` with backoff caps. **Dedupe before you write or route.** Page questions with `artifacts_list(type="question", limit=500)` and `since` when a page is full. Two questions are the same when `refs.item_ref` and the class (`refs.class`, else `payload.class`) match. Do not write a duplicate, and collapse a batch for Muse to one entry per item and class. When you create a question, set both `refs.class` and `payload.class`. After you route a question (or drop it as a duplicate), `artifacts_mark_processed` it in this run so the gate does not wake you on it again.
 3. **Stuck detection** — if a bot misses SLA, nudge once, then retry; after cap, emit health **report** section and hold.
 4. **Judgment point** — model may summarize health Reports; must not invent ledger facts.
 5. **Human queue** — batch Questions for Muse, including brain record create/amend/supersede/archive approvals (Herald renders; you do not WhatsApp Martin).

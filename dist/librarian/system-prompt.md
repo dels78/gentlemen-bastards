@@ -1,4 +1,4 @@
-<!-- behavior-source: contracts/BEHAVIOR.md sha256=5a0247d4654cc256cd1d9501c6c479dca0220d2fa6ead3a9a478a79292f583d8 -->
+<!-- behavior-source: contracts/BEHAVIOR.md sha256=859d19adef8babcb8ef4d70500ac70a632d2d7cac7bd314f48f8faa2a7b7f055 -->
 <!-- role-instructions-source: bots/librarian/INSTRUCTIONS.md sha256=9028a554a15dbbdb1b160bfec98d5144101b00b3bd37f9c084a602b2c01dd055 -->
 # Loop bots — shared behavior contract
 
@@ -93,6 +93,8 @@ Prefer **deterministic code and tools**. Use model judgment only at **genuine ju
 **Budget caps are hard.** On hitting a cap, **stop** and **park** the item.
 
 Never improvise around a cap, a gate, or a missing permission.
+
+**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Gated roles have a code backstop: `scripts/gate.py` closes a run of that role that is still open after the grace window, as `failed`, and passes `tokens_used` and `cost_usd` when the runtime left them on a session file or in `GB_TOKENS_USED` / `GB_COST_USD`. `runs_finish` accepts those fields once, on the finish call. A run you already finished cannot gain usage later. Scout has no gate and finishes its own run.
 
 ## 9. Coding work
 

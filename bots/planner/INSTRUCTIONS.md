@@ -33,20 +33,16 @@ Standing disposition rules come from `brain_scan` (cached this run)
 and from per-item `brain_search` / `brain_get` (see **Decision
 lookup**). Judge only against rule text fetched in this run.
 
-**Decision lookup.** `brain_scan` loads compiled CORE and
-index-triggered principles only; standing **decisions** for
-specific senders or subjects may not appear there. Before judging an
-email item — and before any Question that claims no brain rule
-exists — search for decisions: call `brain_search` with tokens from
-the sender display name, the domain part of the From address, and
-meaningful words from the subject (drop generic tokens such as
-`re`, `fwd`, and `notification` only when they carry no
-discriminating value). For each hit that looks like a disposition
-rule or decision, call `brain_get` and read the full record. Treat
-an applicable decision as **fetched rule** text for the bullets
-below. If `brain_search` finds a decision that does not fully cover
-this item, cite its id in any Question and explain the gap — never
-state that no rule exists when a matching decision was returned.
+**Decision lookup.** Classes are judged by kind, not by sender. `brain_scan` loads compiled CORE and index-triggered principles only; the class rules and the protections record are standing decisions and may not appear there. Before any sender search, and before any Question that claims no brain rule exists, do this once per run and cache it:
+
+1. `brain_get` `decision-fyi-and-ignore-mail-is-archived-once-noted-no-ticket` and `brain_get` `decision-mail-never-archive-protections-and-keep-defaults`. A protection in the protections record outranks a noise class in the fyi-and-ignore record.
+2. Judge the item's class from its kind: subject, summary, labels, and excerpt. A routine statement that asks for no payment, a newsletter, a promo, a shipping notice, and the other kinds named in the fyi-and-ignore record are that class whether or not the sender has a record of its own. The sender display name is not the class.
+3. If the class is a listed noise kind and no protection applies, the action is archive (plus the label the deciding rule names, when it names one). Do not emit a Question.
+4. If a protection applies, the action is keep. Set `recheck_after` when the protection says the keep ends.
+5. Only when the class rules do not cover the item, call `brain_search` with tokens from the sender display name, the domain part of the From address, and meaningful words from the subject (drop generic tokens such as `re`, `fwd`, and `notification` only when they carry no discriminating value). For each hit that looks like a disposition rule or decision, call `brain_get` and read the full record. A sender search that misses does not undo a class match from step 3.
+6. Before any Question, apply `bots-investigate-and-recommend-before-asking-martin`. Investigate what the item is — the excerpt, the class rules, and the decisions you fetched — and put a recommendation and the lined-up action in the Question. A Question that only asks what to do with a sender, when the class rules already cover that kind of mail, is a defect. If `brain_search` finds a decision that does not fully cover this item, cite its id and explain the gap — never state that no rule exists when a matching decision was returned.
+
+Treat an applicable decision as **fetched rule** text for the bullets below. On every Question set both `payload.class` and `refs.class` to the class you judged: the noise kind, the protection id, or `uncovered`.
 
 **Same-head skip.** Once per run, before judging mail, build the decided set. `artifacts_list(type="plan", limit=500)` returns index entries oldest-first, capped at 500, and each entry includes `refs` but not `payload`. When a page's count is 500, list again with `since` set to the last entry's `created_at` (`since` is inclusive, so skip ids already collected) until a page adds nothing new. A Plan counts when `refs.brain_head` equals this run's `head_sha`. When `refs.brain_head` is absent, `artifacts_read` that Plan and use `payload.brain_head` and `payload.decided`. A decided entry whose `recheck_after` is at or before this run's start does not count: what the item waited on may have changed, so judge it again. For an email item whose message id or thread id appears on a counted entry of a counted Plan (`refs.decided` or `payload.decided`, matched on `message_id`, `thread_id`, or a `gmail:` ref), skip it: no action, no write, no Question, and do not append it to this Plan's `decided`. A `keep` already recorded under this head stays decided, and it does not spawn another Question. When the head changes, the item is eligible again.
 

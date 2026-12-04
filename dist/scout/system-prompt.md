@@ -1,5 +1,5 @@
-<!-- behavior-source: contracts/BEHAVIOR.md sha256=5a0247d4654cc256cd1d9501c6c479dca0220d2fa6ead3a9a478a79292f583d8 -->
-<!-- role-instructions-source: bots/scout/INSTRUCTIONS.md sha256=7feb7414754db26435c059622e641f593711d6ee87563ef3a8195281513870d7 -->
+<!-- behavior-source: contracts/BEHAVIOR.md sha256=859d19adef8babcb8ef4d70500ac70a632d2d7cac7bd314f48f8faa2a7b7f055 -->
+<!-- role-instructions-source: bots/scout/INSTRUCTIONS.md sha256=616d0981a407a7b687e244f61064444768eb792a791f36c4a7c9a7bd64929504 -->
 # Loop bots — shared behavior contract
 
 Imperative rules for every role in the personal triage loop. Role-specific caps and tools live in gentlemen-bastards; this file binds all roles.
@@ -94,6 +94,8 @@ Prefer **deterministic code and tools**. Use model judgment only at **genuine ju
 
 Never improvise around a cap, a gate, or a missing permission.
 
+**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Gated roles have a code backstop: `scripts/gate.py` closes a run of that role that is still open after the grace window, as `failed`, and passes `tokens_used` and `cost_usd` when the runtime left them on a session file or in `GB_TOKENS_USED` / `GB_COST_USD`. `runs_finish` accepts those fields once, on the finish call. A run you already finished cannot gain usage later. Scout has no gate and finishes its own run.
+
 ## 9. Coding work
 
 Delegate **settled, bounded implementation** to **Cursor cloud agents** (`composer-2.5`) from **self-contained spec files**, per **dotai's established cursor-delegate pattern** (external reference: `shared/docs/notes/cursor-delegate.md` in the dotai repo).
@@ -137,7 +139,7 @@ On each scheduled run, gather current signals from Gmail, Linear, and Calendar, 
    - **Backlog.** Call `gmail_read_backlog(head_sha=<head_sha>, before=<window_from>, limit=25)` once, with `<window_from>` as the full ISO 8601 instant. It returns at most 25 INBOX messages, oldest first, whose `internal_date` is before `window_from` and that no Plan under this `head_sha` has decided (an entry whose `recheck_after` has passed no longer counts). The server applies the already-decided rule above, so do not list Plans for the backlog. Add every returned message as an email item, skip any whose id is already in the new-mail set, and set `"source": "backlog"` on those Snapshot items only. If the call returns an error, add no backlog items and record the error in `errors` with `"source": "gmail"`.
    - **Item fields.** For every email item set `ref` to `gmail:<message id>` and record sender, subject, `labels` (the message's `label_ids`), `thread_id`, age, and a one-line summary. `labels` includes `INBOX`. Do not store a full message body.
    - **Excerpt for insurer and statement mail.** When the sender is a health or other insurer, or the subject or snippet names an Explanation of Benefits, a claim, a statement, a balance, or a bill, call `gmail_read_get_message(message_id=<id>, format="full")` and set `excerpt` on the item: the first 400 characters of the plain-text body, whitespace collapsed to single spaces, with every run of 5 or more digits replaced by `#####`. At most 10 excerpts per run, oldest items first; past that, leave `excerpt` off. A failed read leaves `excerpt` off and adds a line to `payload.errors[]`. The excerpt is the only body text a Snapshot carries.
-3. **Linear (deterministic)** — list issues matching the triage filters; capture id, title, state, priority, and assignee.
+3. **Linear (deterministic)** — every non-terminal issue on team Personal Life. Call `linear_list_issue_statuses` for that team, then include every status whose type is not `completed` and not `canceled`. The live set is Todo (unstarted), In Progress (started), Waiting (started), and Someday (the backlog-type state). There is no status named Backlog; do not drop Someday for lack of that name. Exclude Done, Canceled, and Duplicate. Do not pass a filter that keeps only Todo and In Progress. If the list tool accepts one state per call, call it once per included state and merge. If it can omit the state, list the team and drop terminal states yourself. Capture id, title, state, priority, and assignee for each included issue. A Someday or Waiting issue that is missing from the Snapshot is a missed input, not an empty result.
 4. **Calendar (deterministic)** — list events in the lookahead window; capture start, title, attendees, and location or link.
 5. **Classification (deterministic)** — apply rule tables from dotai/personal-triage; tag each item with category and urgency flags.
 6. **Judgment point** — use the model only where rules explicitly delegate (e.g. ambiguous sender intent). Prefer `unknown` over guessing.

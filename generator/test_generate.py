@@ -290,11 +290,11 @@ class GenerateTest(unittest.TestCase):
     def test_gate_scripts_rendered_and_fail_closed(self) -> None:
         run_generate(BOTS_DIR, self.behavior_path, self.out_dir)
         expected_kinds = {
-            "coordinator": ("question", "consult-request", "consult-response"),
-            "planner": ("snapshot", "consult-request", "consult-response", "report"),
-            "writer": ("plan", "consult-request", "consult-response", "report"),
+            "coordinator": ("question", "consult-response"),
+            "planner": ("snapshot", "consult-request", "consult-response"),
+            "writer": ("plan", "consult-request", "consult-response"),
             "herald": ("receipt", "report", "consult-response"),
-            "librarian": ("snapshot", "receipt", "brain-proposal", "consult-request", "consult-response", "report"),
+            "librarian": ("snapshot", "receipt", "brain-proposal", "consult-request", "consult-response"),
         }
         for role, kinds in expected_kinds.items():
             gate = self.out_dir / role / "scripts" / "gate.py"

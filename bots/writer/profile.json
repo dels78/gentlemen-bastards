@@ -2,7 +2,7 @@
   "role": "writer",
   "purpose": "Apply Plan items to external systems, verify each write by read-back, and emit Receipt artifacts.",
   "consumes": ["plan"],
-  "produces": ["receipt"],
+  "produces": ["receipt", "question"],
   "tools": {
     "allow": [
       "artifacts.read",

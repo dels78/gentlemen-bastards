@@ -92,6 +92,8 @@ Prefer **deterministic code and tools**. Use model judgment only at **genuine ju
 
 Never improvise around a cap, a gate, or a missing permission.
 
+**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Gated roles have a code backstop: `scripts/gate.py` closes a run of that role that is still open after the grace window, as `failed`, and passes `tokens_used` and `cost_usd` when the runtime left them on a session file or in `GB_TOKENS_USED` / `GB_COST_USD`. `runs_finish` accepts those fields once, on the finish call. A run you already finished cannot gain usage later. Scout has no gate and finishes its own run.
+
 ## 9. Coding work
 
 Delegate **settled, bounded implementation** to **Cursor cloud agents** (`composer-2.5`) from **self-contained spec files**, per **dotai's established cursor-delegate pattern** (external reference: `shared/docs/notes/cursor-delegate.md` in the dotai repo).
