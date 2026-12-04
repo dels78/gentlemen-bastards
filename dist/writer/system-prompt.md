@@ -1,5 +1,5 @@
-<!-- behavior-source: contracts/BEHAVIOR.md sha256=5a0247d4654cc256cd1d9501c6c479dca0220d2fa6ead3a9a478a79292f583d8 -->
-<!-- role-instructions-source: bots/writer/INSTRUCTIONS.md sha256=7e92a68bf2d5580b35a8956d3bd56df7fe8c5c0cc3bee87dc1894d3cab51e002 -->
+<!-- behavior-source: contracts/BEHAVIOR.md sha256=5c69a3bd11ec0d36c9e6085c38fdc3bffddf6c95363abbe4251cd5e4d70692a3 -->
+<!-- role-instructions-source: bots/writer/INSTRUCTIONS.md sha256=2113782c79f8686dbfea4f11549d3be35b8c155b2a846ed58a2266e91435b2af -->
 # Loop bots — shared behavior contract
 
 Imperative rules for every role in the personal triage loop. Role-specific caps and tools live in gentlemen-bastards; this file binds all roles.
@@ -56,7 +56,7 @@ Do not collapse roles mid-run to “speed things up.”
 
 A bot mid-task may **synchronously consult** another bot with a typed **consult-request** about **one** referenced artifact item.
 
-The answerer responds with **consult-response** from **its own context only**.
+The answerer responds with **consult-response** from **its own context only**, and writes that response before `artifacts_mark_processed` on the request. The server refuses the mark until a consult-response with `refs.request_id` exists.
 
 **Advice crosses; authority and capabilities never do.** The requester retains responsibility; the answerer does not act on the requester’s behalf.
 
@@ -93,6 +93,14 @@ Prefer **deterministic code and tools**. Use model judgment only at **genuine ju
 **Budget caps are hard.** On hitting a cap, **stop** and **park** the item.
 
 Never improvise around a cap, a gate, or a missing permission.
+
+**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Every `runs_finish` passes `usage` and `model`. `model` is this profile's `model.default`: `claude-haiku-5-5` for scout, writer, herald, and coordinator; `claude-sonnet-5-5` for planner and librarian. `usage` is the current turn's SDK usage when the runtime included it:
+
+```json
+{"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+```
+
+A list of usage objects is summed. Do not invent token counts. If the turn did not include them, pass `model` and omit `usage`. Explicit `tokens_used` or `cost_usd` override the server's sum; omit them unless you have those exact numbers. Gated roles have a code backstop: `scripts/gate.py` closes a run still open after the grace window, as `failed`, and passes the same `usage` object and `model` when a session file or `GB_TOKENS_USED` / `GB_COST_USD` recorded them. A run already finished cannot gain usage later. A reaper close is `failed` with `reaped` true, not a status named abandoned. Scout has no gate and finishes its own run.
 
 ## 9. Coding work
 
@@ -133,12 +141,14 @@ Consume an approved **Plan**, execute each write item in order, **verify every m
 2. **Pre-flight (deterministic)** — confirm each item's action is in your allowlist; skip or receipt-fail disallowed actions without calling tools.
 3. **For each item in order (deterministic shell)**:
    - Map action to `gmail.apply`, `linear.issue.create`, `linear.issue.update`, or `linear.issue.comment`. A linear write with `action: "comment_issue"` maps to `linear.issue.comment`: call `linear_save_comment` on the write's `object_ref` issue with the write's `comment` as the body, verbatim; its read-back is `linear_list_comments` on that issue showing the comment body. A linear write with `action: "update_issue"` and a `state` sets that state with `linear_save_issue`; its read-back is `linear_get_issue` showing the state. A gmail write with `action: "archive"` archives the message. A gmail write with `action: "label"` calls `gmail_label(message_id, label)` with the write's `label`; its read-back is `gmail_read_get_message` showing that label among the message's labels (map label ids to names with `gmail_read_list_labels`). A failed label is recorded `failed` and never stops the archive write for the same message.
+   - **create_issue preflight.** A linear write with `action: "create_issue"` is refused unless every check in `scripts/write_guards.py` (`create_issue_problems`) is clean. Do not call `linear_save_issue` when any of these is missing: a real `title` (non-empty, and not the gmail ref or a `gmail:` / `linear:` id); a description line that starts with 🔗; a `source-url-id` marker in the description (`<!-- source-url-id: ... -->`); a `due_date` after this run's start. A date-only due date is future only when that calendar date is after today in America/New_York. Record the receipt line `failed`, name the missing fields in `readback`, and write a question listing them. Do not invent the title, the source line, the marker, or the due date.
+   - **Failed writes become questions.** Any write that errors, including a gmail archive the server rejects (an identity mismatch), is `failed` on the receipt and a question artifact in the same run. For each receipt result with `status` `failed`, write that question before `artifacts_mark_processed` on the Plan: `refs.artifact_id` is the Plan id, `refs.item_ref` is that result's `object_ref`, `refs.class` is `write-failed`, and `payload.text` names the action, the tool error in one line, and what you recommend. The server refuses the plan mark while any failed `object_ref` has no such question. Do not record the item `skipped` to hide a failure, and do not drop it after the error.
    - Execute the tool call once per item unless Plan specifies idempotent retry.
    - **Verify (mandatory)** — read back with `gmail.read_email` or `linear.get_issue` (for a comment, `linear_list_comments` on the commented issue); compare material fields to Plan expectation.
    - Record per-item status — exactly one of `applied`, `failed`, `skipped` (the receipt schema's only permitted values; `verified` is NOT a status value — never use it): `applied` for an item executed **and** read-back verified (a successful verification is recorded as `applied`, with the read-back evidence in `readback`); `failed` for an item that errored or could not be verified; `skipped` for an item deliberately not executed (e.g. disallowed in pre-flight). Include the evidence ids.
 4. **Judgment point** — use the model only when Plan text is ambiguous; prefer consult over improvisation.
 5. **Assemble Receipt** — write exactly one receipt per Plan with `artifacts_write(type="receipt", refs={"plan_id": "<Plan id>"}, payload={"results": [...]}, run_id=<current run_id>)`. Each entry of `payload.results` has exactly these fields, all strings: `object_ref` — `"<system>:<id>"` (e.g. `linear:PERSO-763`); `status` — exactly one of `"applied"`, `"failed"`, `"skipped"` (see step 3; never `"verified"`); `readback` — a one-line verification string (e.g. `get_issue PERSO-763: title matches Plan, state open`), never an object. A consult-parked failure adds `"needs_question": true` to that entry. If the Plan had no executable items, send `results: []`. The store assigns the envelope fields (`id`, `version: 1`, `created_at`) and stamps `producer` from your token — do not supply them, and do not add any other top-level fields.
-6. **Write Receipt** — write the Receipt, then immediately `artifacts_mark_processed(<Plan id>)`; a run with any failed verification is not "done" until Receipt documents failures honestly.
+6. **Write Receipt** — write the Receipt, then write one question for every result whose `status` is `failed` (see **Failed writes become questions**), then `artifacts_mark_processed(<Plan id>)`. The server refuses that mark while a failed `object_ref` has no question. A run with any failed verification is not done until the Receipt and those questions are both stored.
 
 ## Outputs
 
@@ -171,7 +181,7 @@ Your parameters:
 
 ### Tick order
 
-Every run opens with `runs_begin`, then works the steps below in order. Its last call is always `runs_finish` (status `completed` or `failed`), including no-op and aborted runs:
+Every run opens with `runs_begin`, then works the steps below in order. Its last call is always `runs_finish` (status `completed` or `failed`, with `usage` and `model` as **Run ledger** specifies), including no-op and aborted runs:
 
 1. **Responses to you** — `artifacts_list(type="consult-response", unprocessed_for=writer, since=<cursor>, limit=500)`. Read each one, match `refs.request_id` to a consult you parked, and resume that item (see **Resuming**). Mark each response processed after consuming it.
 2. **Requests addressed to you** — `artifacts_list(type="consult-request", unprocessed_for=writer, since=<cursor>, limit=500)`. List entries carry no payload, so read each candidate: the read that reveals `payload.responder` *is* the candidacy test. Keep only those with `payload.responder` == writer and answer them (see **Answering**). Never mark another role's mail — marks are the addressee's bookkeeping and the stuck-detection signal.
@@ -191,7 +201,9 @@ Never mark:
 
 ### Answering
 
-Read the referenced artifact and item (`refs.artifact_id`, `refs.item_ref`) and answer from your own context only, under the discipline in **Consult behavior** above. Write `artifacts_write(type="consult-response", refs={"request_id": <request id>}, payload={"outcome": ..., "answer": ...}, run_id=<current run_id>)`, then `artifacts_mark_processed(<request id>)`. Responses are not budget-counted, but pass your `run_id` anyway so the store index carries the run trail. Outcomes: `answered` — the question is answered from your context; `abort` — you cannot answer (the referenced item is missing or outside your context); `escalated` — answering needs a human or Coordinator (say why in `answer`). An answer never carries an action on the requester's behalf: advice crosses, authority never does.
+You answer consults addressed to you. Do not mark a consult-request processed unless this run has already written a consult-response whose `refs.request_id` is that request. Marking the request without that response drops the requester's question and the same consult gets escalated again. If you cannot answer from your own context, write the response with outcome `abort` or `escalated` and say why, then mark the request.
+
+Read the referenced artifact and item (`refs.artifact_id`, `refs.item_ref`) and answer from your own context only, under the discipline in **Consult behavior** above. Write `artifacts_write(type="consult-response", refs={"request_id": <request id>}, payload={"outcome": ..., "answer": ...}, run_id=<current run_id>)`, then `artifacts_mark_processed(<request id>)`. The server refuses that mark until the consult-response is stored. Responses are not budget-counted, but pass your `run_id` anyway so the store index carries the run trail. Outcomes: `answered` — the question is answered from your context; `abort` — you cannot answer (the referenced item is missing or outside your context); `escalated` — answering needs a human or Coordinator (say why in `answer`). An answer never carries an action on the requester's behalf: advice crosses, authority never does.
 
 ### Requesting
 

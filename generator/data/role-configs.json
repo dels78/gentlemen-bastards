@@ -22,7 +22,7 @@
       },
       "personal_mcp_allow": ["gmail_archive", "gmail_archive_batch", "gmail_mark_read", "gmail_mark_unread", "gmail_request_delete", "gmail_label", "gmail_remove_label", "gmail_request_send", "group:artifacts", "group:runs", "group:gmail_read", "group:calendar"],
       "personal_mcp_note": "SHADOW withholding (728-D D5 step 3): gmail_send and gmail_delete are withheld — sub=writer loses both server-side in personal-mcp src/auth/tool_scopes.json, and this include list matches (include ⊆ scope is a hard battery rule). This replaces the former group:gmail expansion (10 names) with the explicit 8-name list. Restore is a paired change: re-add gmail_send + gmail_delete here AND restore them to writer's server-side scope in the same change set; never one side alone. Google reads (G2, 2026-11-17): group:gmail_read (6) + group:calendar (5) join the allow — personal-mcp already grants both to sub=writer server-side (tool_scopes.json @ 0157538), so the rendered include is 27 names (16 + 11) and still excludes gmail_send/gmail_delete; these reads replace the writer portal's gmail/google-calendar read names, mirroring Scout's direct-Google-legs move (gb PR #22).",
-      "gate_wake_kinds": ["plan", "consult-request", "consult-response", "report"],
+      "gate_wake_kinds": ["plan", "consult-request", "consult-response"],
       "portal": {
         "entry": "writer-portal",
         "readback": "portal-readback/writer.json",
@@ -51,7 +51,7 @@
         "note": "strong tier: U1 SETTLED (2026-11-13) — the subscription plugin catalog (NousResearch/hermes-official-plugins @ 83f0a89, claude-subscription-directsdk/model_catalog.py) pins claude-sonnet-5-5 to context window 1_000_000; provider claude-subscription-directsdk-experimental, context_length 1000000."
       },
       "personal_mcp_allow": ["group:artifacts", "group:runs", "group:brain_read", "brain_apply_gated"],
-      "gate_wake_kinds": ["snapshot", "receipt", "brain-proposal", "consult-request", "consult-response", "report"],
+      "gate_wake_kinds": ["snapshot", "receipt", "brain-proposal", "consult-request", "consult-response"],
       "portal": {
         "entry": "librarian-portal",
         "readback": "portal-readback/librarian.json",
@@ -71,7 +71,7 @@
         "note": "strong tier: U1 SETTLED (2026-11-13) — the subscription plugin catalog (NousResearch/hermes-official-plugins @ 83f0a89, claude-subscription-directsdk/model_catalog.py) pins claude-sonnet-5-5 to context window 1_000_000; provider claude-subscription-directsdk-experimental, context_length 1000000."
       },
       "personal_mcp_allow": ["group:artifacts", "group:runs", "group:brain_read", "engine_plan"],
-      "gate_wake_kinds": ["snapshot", "consult-request", "consult-response", "report"]
+      "gate_wake_kinds": ["snapshot", "consult-request", "consult-response"]
     },
     "herald": {
       "model": {
@@ -93,7 +93,7 @@
         "note": null
       },
       "personal_mcp_allow": ["group:artifacts", "group:runs"],
-      "gate_wake_kinds": ["question", "consult-request", "consult-response"]
+      "gate_wake_kinds": ["question", "consult-response"]
     }
   }
 }

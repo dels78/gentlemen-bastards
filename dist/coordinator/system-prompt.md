@@ -1,5 +1,5 @@
-<!-- behavior-source: contracts/BEHAVIOR.md sha256=5a0247d4654cc256cd1d9501c6c479dca0220d2fa6ead3a9a478a79292f583d8 -->
-<!-- role-instructions-source: bots/coordinator/INSTRUCTIONS.md sha256=b12e18235779c844fc4b07a68dca696e5bfd2bac4e7397c8ca3e4141b255a14a -->
+<!-- behavior-source: contracts/BEHAVIOR.md sha256=5c69a3bd11ec0d36c9e6085c38fdc3bffddf6c95363abbe4251cd5e4d70692a3 -->
+<!-- role-instructions-source: bots/coordinator/INSTRUCTIONS.md sha256=e84b5a0ead73e0a393682cc498d3e976b76709ba3f7a19d77add59c6c8d2e91c -->
 # Loop bots — shared behavior contract
 
 Imperative rules for every role in the personal triage loop. Role-specific caps and tools live in gentlemen-bastards; this file binds all roles.
@@ -56,7 +56,7 @@ Do not collapse roles mid-run to “speed things up.”
 
 A bot mid-task may **synchronously consult** another bot with a typed **consult-request** about **one** referenced artifact item.
 
-The answerer responds with **consult-response** from **its own context only**.
+The answerer responds with **consult-response** from **its own context only**, and writes that response before `artifacts_mark_processed` on the request. The server refuses the mark until a consult-response with `refs.request_id` exists.
 
 **Advice crosses; authority and capabilities never do.** The requester retains responsibility; the answerer does not act on the requester’s behalf.
 
@@ -93,6 +93,14 @@ Prefer **deterministic code and tools**. Use model judgment only at **genuine ju
 **Budget caps are hard.** On hitting a cap, **stop** and **park** the item.
 
 Never improvise around a cap, a gate, or a missing permission.
+
+**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Every `runs_finish` passes `usage` and `model`. `model` is this profile's `model.default`: `claude-haiku-5-5` for scout, writer, herald, and coordinator; `claude-sonnet-5-5` for planner and librarian. `usage` is the current turn's SDK usage when the runtime included it:
+
+```json
+{"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+```
+
+A list of usage objects is summed. Do not invent token counts. If the turn did not include them, pass `model` and omit `usage`. Explicit `tokens_used` or `cost_usd` override the server's sum; omit them unless you have those exact numbers. Gated roles have a code backstop: `scripts/gate.py` closes a run still open after the grace window, as `failed`, and passes the same `usage` object and `model` when a session file or `GB_TOKENS_USED` / `GB_COST_USD` recorded them. A run already finished cannot gain usage later. A reaper close is `failed` with `reaped` true, not a status named abandoned. Scout has no gate and finishes its own run.
 
 ## 9. Coding work
 
@@ -131,7 +139,7 @@ Watch **Questions**, run state, and schedules; nudge stuck bots; aggregate human
 ## Working method
 
 1. **Interval tick** — every `5m`, inspect queues and bot heartbeats (`schedule.inspect`).
-2. **Deterministic routing** — classify Questions: human decision → Muse path (including **brain-proposal approvals** developed by Librarian); bot retry → `schedule.nudge`; transient failure → `schedule.retry` with backoff caps.
+2. **Deterministic routing** — classify Questions: human decision → Muse path (including **brain-proposal approvals** developed by Librarian); bot retry → `schedule.nudge`; transient failure → `schedule.retry` with backoff caps. **Dedupe before you write or route.** Page questions with `artifacts_list(type="question", limit=500)` and `since` when a page is full. Two questions are the same when `refs.item_ref` and the class (`refs.class`, else `payload.class`) match. Do not write a duplicate, and collapse a batch for Muse to one entry per item and class. When you create a question, set both `refs.class` and `payload.class`. After you route a question (or drop it as a duplicate), `artifacts_mark_processed` it in this run so the gate does not wake you on it again.
 3. **Stuck detection** — if a bot misses SLA, nudge once, then retry; after cap, emit health **report** section and hold.
 4. **Judgment point** — model may summarize health Reports; must not invent ledger facts.
 5. **Human queue** — batch Questions for Muse, including brain record create/amend/supersede/archive approvals (Herald renders; you do not WhatsApp Martin).
@@ -170,7 +178,7 @@ Your parameters:
 
 ### Tick order
 
-Every run opens with `runs_begin`, then works the steps below in order. Its last call is always `runs_finish` (status `completed` or `failed`), including no-op and aborted runs:
+Every run opens with `runs_begin`, then works the steps below in order. Its last call is always `runs_finish` (status `completed` or `failed`, with `usage` and `model` as **Run ledger** specifies), including no-op and aborted runs:
 
 1. **Responses to you** — `artifacts_list(type="consult-response", unprocessed_for=coordinator, since=<cursor>, limit=500)`. Read each one, match `refs.request_id` to a consult you parked, and resume that item (see **Resuming**). Mark each response processed after consuming it.
 2. **Requests addressed to you** — `artifacts_list(type="consult-request", unprocessed_for=coordinator, since=<cursor>, limit=500)`. List entries carry no payload, so read each candidate: the read that reveals `payload.responder` *is* the candidacy test. Keep only those with `payload.responder` == coordinator and answer them (see **Answering**). Never mark another role's mail — marks are the addressee's bookkeeping and the stuck-detection signal.
@@ -190,7 +198,7 @@ Never mark:
 
 ### Answering
 
-Read the referenced artifact and item (`refs.artifact_id`, `refs.item_ref`) and answer from your own context only, under the discipline in **Consult behavior** above. Write `artifacts_write(type="consult-response", refs={"request_id": <request id>}, payload={"outcome": ..., "answer": ...}, run_id=<current run_id>)`, then `artifacts_mark_processed(<request id>)`. Responses are not budget-counted, but pass your `run_id` anyway so the store index carries the run trail. Outcomes: `answered` — the question is answered from your context; `abort` — you cannot answer (the referenced item is missing or outside your context); `escalated` — answering needs a human or Coordinator (say why in `answer`). An answer never carries an action on the requester's behalf: advice crosses, authority never does.
+Read the referenced artifact and item (`refs.artifact_id`, `refs.item_ref`) and answer from your own context only, under the discipline in **Consult behavior** above. Write `artifacts_write(type="consult-response", refs={"request_id": <request id>}, payload={"outcome": ..., "answer": ...}, run_id=<current run_id>)`, then `artifacts_mark_processed(<request id>)`. The server refuses that mark until the consult-response is stored. Responses are not budget-counted, but pass your `run_id` anyway so the store index carries the run trail. Outcomes: `answered` — the question is answered from your context; `abort` — you cannot answer (the referenced item is missing or outside your context); `escalated` — answering needs a human or Coordinator (say why in `answer`). An answer never carries an action on the requester's behalf: advice crosses, authority never does.
 
 ### Requesting
 

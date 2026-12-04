@@ -42,6 +42,8 @@ INSTRUCTION_NON_TOOLS = frozenset(
         "act",
         "answer",
         "archive",
+        "artifacts_in",
+        "artifacts_out",
         "brain_head",
         "coordinator",
         "created_at",
@@ -55,6 +57,7 @@ INSTRUCTION_NON_TOOLS = frozenset(
         "keep",
         "label",
         "limit",
+        "linear_issue",
         "notification",
         "outcome",
         "re",
@@ -751,8 +754,15 @@ def check_gate_scripts(data_dir: Path = DATA_DIR, dist_dir: Path = DIST_DIR) -> 
             bad.append("per-type artifacts_list wake queries missing")
         if '"unprocessed_for": role, "limit": 500}' in text:
             bad.append("unfiltered limit=500 wake query still present")
-        if '"limit": 1}' not in text:
-            bad.append("per-type wake queries must use limit=1")
+        if "limit=1" not in text and '"limit": 1}' not in text:
+            bad.append("primary wake queries must use limit=1")
+        for shared in ("run_ledger.py", "wake_rules.py", "write_guards.py"):
+            if not (gate_path.parent / shared).is_file():
+                bad.append(f"missing scripts/{shared}")
+        if "finish_stale_runs" not in text:
+            bad.append("gate does not close stale runs")
+        if "consult_request_for_role" not in text:
+            bad.append("consult-request wake is not filtered by responder")
         if "__LOOP_HEALTH_" in text:
             bad.append("unrendered __LOOP_HEALTH_* placeholder")
         want_health = bool(role_cfg.get("gate_loop_health"))
@@ -912,9 +922,52 @@ def check_instruction_tool_references(
 
 PLANNER_DECISION_LOOKUP_MARKERS = (
     "**Decision lookup.**",
+    "Classes are judged by kind, not by sender.",
+    "decision-fyi-and-ignore-mail-is-archived-once-noted-no-ticket",
+    "decision-mail-never-archive-protections-and-keep-defaults",
+    "bots-investigate-and-recommend-before-asking-martin",
     "`brain_search`",
     "`brain_get`",
     "state that no rule exists when",
+    "recheck_reason",
+    "recheck_capped",
+    "source_url_id",
+)
+
+WRITER_GUARD_MARKERS = (
+    "Do not mark a consult-request processed unless",
+    "create_issue_problems",
+    "source-url-id",
+    "identity mismatch",
+    "Failed writes become questions",
+    "The server refuses the plan mark",
+)
+
+SCOUT_LINEAR_MARKERS = (
+    "Someday",
+    "Waiting",
+    "Backlog",
+    "Blocked",
+    "In Review",
+    "Cancelled",
+    "Closed",
+    "description",
+    "recheck_escalations",
+    "recheck_capped",
+    "only Todo and In Progress",
+)
+
+HERALD_DIGEST_MARKERS = (
+    "one-line summary",
+    "**<sender>** — <subject> — <one-line summary>",
+    "not a message id alone",
+)
+
+COORDINATOR_DEDUPE_MARKERS = (
+    "Dedupe before you write or route",
+    "refs.item_ref",
+    "refs.class",
+    "one entry per item and class",
 )
 
 
@@ -933,6 +986,25 @@ def check_planner_decision_lookup(
             "; ".join(missing),
         )
     ]
+
+
+def _markers_present(name: str, text: str, markers: tuple[str, ...]) -> list[bool]:
+    missing = [m for m in markers if m not in text]
+    return [check(name, not missing, "; ".join(missing))]
+
+
+def check_role_instruction_markers() -> list[bool]:
+    """Lock the triage fixes that live in role instructions."""
+    writer = (BOTS_DIR / "writer" / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+    scout = (BOTS_DIR / "scout" / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+    herald = (BOTS_DIR / "herald" / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+    coordinator = (BOTS_DIR / "coordinator" / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+    results: list[bool] = []
+    results.extend(_markers_present("writer: consults, create_issue, failed writes", writer, WRITER_GUARD_MARKERS))
+    results.extend(_markers_present("scout: non-terminal Linear states", scout, SCOUT_LINEAR_MARKERS))
+    results.extend(_markers_present("herald: digest sender subject summary", herald, HERALD_DIGEST_MARKERS))
+    results.extend(_markers_present("coordinator: question dedupe", coordinator, COORDINATOR_DEDUPE_MARKERS))
+    return results
 
 
 def check_planner_decision_lookup_in_dist(dist_dir: Path = DIST_DIR) -> list[bool]:
@@ -981,6 +1053,7 @@ def main() -> int:
         results.extend(check_writer_only_external_writes(profiles))
         results.extend(check_instruction_tool_references(profiles))
         results.extend(check_planner_decision_lookup())
+        results.extend(check_role_instruction_markers())
     results.extend(check_planner_decision_lookup_in_dist())
     results.extend(check_role_configs())
     results.extend(check_gate_scripts())

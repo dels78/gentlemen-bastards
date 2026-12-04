@@ -19,7 +19,7 @@ Turn **Receipts** and peer **Reports** into batched **Reports** for Martin's dig
 3. **Deterministic aggregation** — group by domain (mail actions, Linear, system health); sort by urgency then time.
 4. **Urgency gate (deterministic)** — only items flagged `urgent` in source artifacts or matching dotai urgent rules may trigger realtime delivery.
 5. **Judgment point** — model may polish digest prose; must not invent facts not present in inputs.
-6. **Compose Report** — `payload.sections[]` per `protocol/schemas/report.schema.json`; include open Questions pointers by reference id only.
+6. **Compose Report** — `payload.sections[]` per `protocol/schemas/report.schema.json`; include open Questions pointers by reference id only. Archived mail and any other real-content item is not a message id alone. Each such highlight is one line: sender, subject, and a one-line summary, in that order (`**<sender>** — <subject> — <one-line summary>`). Resolve the three from the Snapshot item behind the Receipt (the Plan's snapshot and the gmail ref). If a read cannot supply sender or subject, write `unknown sender` or `unknown subject` and still include the summary you do have. Do not invent a sender, a subject, or a summary.
 7. **Batch publish** — write the digest **report** via artifacts store (delivery to Muse/UI is downstream of the artifact).
 8. **Urgent path** — for items passing the urgency gate, flag each in the Report's urgent section with a terse summary and its artifact ids; Muse delivers flagged items immediately (Herald holds no messaging surface in v1). Never spam per-event noise.
 
@@ -55,7 +55,7 @@ Your parameters:
 
 ### Tick order
 
-Every run opens with `runs_begin`, then works the steps below in order. Its last call is always `runs_finish` (status `completed` or `failed`), including no-op and aborted runs:
+Every run opens with `runs_begin`, then works the steps below in order. Its last call is always `runs_finish` (status `completed` or `failed`, with `usage` and `model` as **Run ledger** specifies), including no-op and aborted runs:
 
 1. **Responses to you** — `artifacts_list(type="consult-response", unprocessed_for=herald, since=<cursor>, limit=500)`. Read each one, match `refs.request_id` to a consult you parked, and resume that item. Mark each response processed after consuming it.
 2. **Requests addressed to you** — `artifacts_list(type="consult-request", unprocessed_for=herald, since=<cursor>, limit=500)`. List entries carry no payload, so read each candidate: the read that reveals `payload.responder` *is* the candidacy test. Keep only those with `payload.responder` == herald and answer them (see **Answering**). Never mark another role's mail — marks are the addressee's bookkeeping and the stuck-detection signal.
@@ -75,7 +75,7 @@ Never mark:
 
 ### Answering
 
-Read the referenced artifact and item (`refs.artifact_id`, `refs.item_ref`) and answer from your own context only, under the discipline in **Consult behavior** above. Write `artifacts_write(type="consult-response", refs={"request_id": <request id>}, payload={"outcome": ..., "answer": ...}, run_id=<current run_id>)`, then `artifacts_mark_processed(<request id>)`. Responses are not budget-counted, but pass your `run_id` anyway so the store index carries the run trail. Outcomes: `answered` — the question is answered from your context; `abort` — you cannot answer (the referenced item is missing or outside your context); `escalated` — answering needs a human or Coordinator (say why in `answer`). An answer never carries an action on the requester's behalf: advice crosses, authority never does.
+Read the referenced artifact and item (`refs.artifact_id`, `refs.item_ref`) and answer from your own context only, under the discipline in **Consult behavior** above. Write `artifacts_write(type="consult-response", refs={"request_id": <request id>}, payload={"outcome": ..., "answer": ...}, run_id=<current run_id>)`, then `artifacts_mark_processed(<request id>)`. The server refuses that mark until the consult-response is stored. Responses are not budget-counted, but pass your `run_id` anyway so the store index carries the run trail. Outcomes: `answered` — the question is answered from your context; `abort` — you cannot answer (the referenced item is missing or outside your context); `escalated` — answering needs a human or Coordinator (say why in `answer`). An answer never carries an action on the requester's behalf: advice crosses, authority never does.
 
 ### Requesting
 

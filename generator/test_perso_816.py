@@ -6,7 +6,9 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
@@ -107,6 +109,18 @@ class GateScriptTest(unittest.TestCase):
             REPO_ROOT / "dist/coordinator/scripts/gate.py",
             "perso816_coord_gate",
         )
+        cls._state = tempfile.TemporaryDirectory()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._state.cleanup()
+
+    def setUp(self) -> None:
+        self._env = patch.dict(os.environ, {"GB_GATE_STATE_DIR": self._state.name})
+        self._env.start()
+
+    def tearDown(self) -> None:
+        self._env.stop()
 
     def test_wakes_via_per_type_queries_when_question_exists(self) -> None:
         calls: list[dict] = []
@@ -136,10 +150,11 @@ class GateScriptTest(unittest.TestCase):
             all("type" in call for call in calls),
             "each artifacts_list call must pass type (per-kind wake queries)",
         )
-        self.assertIn(
-            {"type": "question", "unprocessed_for": "coordinator", "limit": 1},
-            calls,
-        )
+        question_calls = [
+            call for call in calls
+            if call.get("type") == "question" and call.get("unprocessed_for") == "coordinator"
+        ]
+        self.assertTrue(question_calls, calls)
 
     def test_wakes_despite_unrelated_types_starving_a_bulk_query(self) -> None:
         """Per-type limit=1 cannot be starved by hundreds of plan rows."""
@@ -266,8 +281,8 @@ class HeraldGateLoopHealthTest(unittest.TestCase):
 
         self.run_gate(handler)
         seen = self.client.timeouts
-        health_calls = len(seen) - len(self.gate.WAKE_KINDS)
-        self.assertEqual(health_calls, 2)
+        short = [t for t in seen if t == self.gate.LOOP_HEALTH_TIMEOUT_SECONDS]
+        self.assertEqual(short, [self.gate.LOOP_HEALTH_TIMEOUT_SECONDS] * 2)
         self.assertEqual(seen[-2:], [self.gate.LOOP_HEALTH_TIMEOUT_SECONDS] * 2)
         self.assertLess(self.gate.LOOP_HEALTH_TIMEOUT_SECONDS, self.gate.TIMEOUT_SECONDS)
         self.assertEqual(self.client.timeout, self.gate.TIMEOUT_SECONDS)

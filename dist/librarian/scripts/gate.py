@@ -13,25 +13,31 @@ So on ANY error this script exits non-zero and prints NO wakeAgent line.
 Logic: home = the parent of the scripts/ directory containing this file;
 role = the home directory's name. The role's bearer token is read from
 <home>/.env (`MCP_SERVICE_TOKEN_<ROLE>`). For each wake kind in
-WAKE_KINDS, one `artifacts_list(type=<kind>, unprocessed_for=<role>,
-limit=1)` call is made to the in-cluster personal-mcp server (initialize
-handshake first, mirroring the proven 728-H bridge clients in
-custom.personal-mcp*). Per bot INSTRUCTIONS, personal-mcp applies
-`unprocessed_for` and `type` before `limit`, so unrelated older artifacts
-cannot hide work the role actually handles. Wake iff any per-type query
-returns at least one item.
+WAKE_KINDS, the gate asks the in-cluster personal-mcp server (initialize
+handshake first). Primary kinds use
+`artifacts_list(type=<kind>, unprocessed_for=<role>, limit=1)`.
+Consult kinds count only when addressed to this role: a consult-request
+whose payload.responder is this role, or a consult-response whose
+request was produced by this role. Coordinator questions that a
+completed run already saw do not wake again. Before the wake decision
+the gate closes this role's runs that are still open past the grace
+window (scripts/run_ledger.py). A ledger failure is logged and does not
+change the wake decision; any other failure still exits non-zero with
+no wakeAgent line.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # Per-role constants (rendered from role-configs.json `gate_wake_kinds`).
-WAKE_KINDS = frozenset(["snapshot", "receipt", "brain-proposal", "consult-request", "consult-response", "report"])
+WAKE_KINDS = frozenset(["snapshot", "receipt", "brain-proposal", "consult-request", "consult-response"])
 
 PERSONAL_MCP_URL = "http://personal-mcp.personal-mcp.svc.cluster.local:80/mcp"
 PROTOCOLS = {"2025-11-25", "2025-06-18", "2025-03-26"}
@@ -208,22 +214,176 @@ def extract_items(result: dict) -> list:
     return payload["artifacts"]
 
 
+CONSULT_PAGE = 50
+CONSULT_PAGES = 20
+CONSULT_READ_CAP = 30
+QUESTION_PAGE = 500
+QUESTION_PAGES = 2
+
+
+def _scripts_dir() -> Path:
+    return Path(__file__).resolve().parent
+
+
+def _load_helpers():
+    scripts = _scripts_dir()
+    if str(scripts) not in sys.path:
+        sys.path.insert(0, str(scripts))
+    import run_ledger
+    import wake_rules
+
+    return run_ledger, wake_rules
+
+
+def _state_path(home: Path) -> Path:
+    override = os.environ.get("GB_GATE_STATE_DIR")
+    root = Path(override) if override else home / "state"
+    return root / "question-presented.json"
+
+
+def _list_page(client: McpClient, role: str, kind: str, *, limit: int, since: str | None = None, producer: str | None = None) -> list:
+    args: dict = {"type": kind, "limit": limit}
+    if producer is None:
+        args["unprocessed_for"] = role
+    else:
+        args["producer"] = producer
+    if since:
+        args["since"] = since
+    return extract_items(client.call_tool("artifacts_list", args))
+
+
+def _page_all(client: McpClient, role: str, kind: str, *, limit: int, pages: int, producer: str | None = None) -> tuple[list, bool]:
+    """Oldest-first pages. The bool is True when the last page was full (more may exist)."""
+    collected: list = []
+    seen: set[str] = set()
+    since: str | None = None
+    truncated = False
+    for _ in range(pages):
+        page = _list_page(client, role, kind, limit=limit, since=since, producer=producer)
+        fresh = [item for item in page if isinstance(item, dict) and item.get("id") not in seen]
+        if not fresh:
+            truncated = False
+            break
+        for item in fresh:
+            seen.add(str(item["id"]))
+        collected.extend(fresh)
+        truncated = len(page) >= limit
+        if not truncated:
+            break
+        created = fresh[-1].get("created_at")
+        if not isinstance(created, str) or created == since:
+            break
+        since = created
+    return collected, truncated
+
+
+def _read_artifact(client: McpClient, artifact_id: str) -> dict:
+    result = client.call_tool("artifacts_read", {"artifact_id": artifact_id})
+    structured = result.get("structuredContent")
+    if isinstance(structured, dict) and (structured.get("id") or structured.get("payload")):
+        return structured
+    for block in result.get("content") or []:
+        if isinstance(block, dict) and block.get("type") == "text":
+            try:
+                parsed = json.loads(block.get("text") or "")
+            except ValueError:
+                continue
+            if isinstance(parsed, dict):
+                return parsed
+    if isinstance(result, dict) and result.get("payload"):
+        return result
+    raise GateError(f"artifacts_read {artifact_id} returned no artifact")
+
+
+def _consult_request_wakes(client: McpClient, role: str, wake_rules) -> bool:
+    summaries, _truncated = _page_all(
+        client, role, "consult-request", limit=CONSULT_PAGE, pages=CONSULT_PAGES
+    )
+    for item in reversed(summaries[-CONSULT_READ_CAP:]):
+        artifact = _read_artifact(client, str(item["id"]))
+        if wake_rules.consult_request_for_role(artifact, role):
+            return True
+    return False
+
+
+def _consult_response_wakes(client: McpClient, role: str, wake_rules) -> bool:
+    requests, _truncated = _page_all(
+        client, role, "consult-request", limit=CONSULT_PAGE, pages=CONSULT_PAGES, producer=role
+    )
+    request_ids = {str(item["id"]) for item in requests if item.get("id")}
+    if not request_ids:
+        return False
+    responses, _truncated = _page_all(
+        client, role, "consult-response", limit=CONSULT_PAGE, pages=CONSULT_PAGES
+    )
+    return any(wake_rules.response_addressed_to(item, request_ids) for item in responses)
+
+
+def _question_wakes(client: McpClient, role: str, home: Path, wake_rules) -> bool:
+    if role != "coordinator":
+        items = _list_page(client, role, "question", limit=1)
+        return bool(items)
+    questions, truncated = _page_all(
+        client, role, "question", limit=QUESTION_PAGE, pages=QUESTION_PAGES
+    )
+    run_ledger, _rules = _load_helpers()
+    # runs_list is oldest-first and capped at 500. A 30-hour window stays
+    # under that cap at a 5-minute tick, so the newest completed run is present.
+    since = (datetime.now(timezone.utc) - timedelta(hours=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        payload = run_ledger.unwrap_tool(
+            client.call_tool("runs_list", {"role": role, "since": since, "limit": 500})
+        )
+    except Exception as error:
+        print(f"question runs: {error}", file=sys.stderr)
+        payload = {"runs": []}
+    runs = payload.get("runs") if isinstance(payload.get("runs"), list) else []
+    path = _state_path(home)
+    try:
+        text = path.read_text(encoding="utf-8") if path.is_file() else None
+    except OSError:
+        text = None
+    state = wake_rules.load_state(text)
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    wake, new_state = wake_rules.present_questions(questions, state, runs, now_iso=now_iso)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(new_state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    except OSError as exc:
+        print(f"question state: {exc}", file=sys.stderr)
+    if truncated and not wake:
+        # The page cap hid a later question. Wake rather than drop it.
+        return True
+    return wake
+
+
+def _kind_wakes(client: McpClient, role: str, home: Path, kind: str, wake_rules) -> bool:
+    if kind == "consult-request":
+        return _consult_request_wakes(client, role, wake_rules)
+    if kind == "consult-response":
+        return _consult_response_wakes(client, role, wake_rules)
+    if kind == "question":
+        return _question_wakes(client, role, home, wake_rules)
+    items = _list_page(client, role, kind, limit=1)
+    return bool(items)
+
+
 def main() -> int:
     home = Path(__file__).resolve().parent.parent
     role = home.name
     if not role:
         raise GateError("cannot derive role from script location")
+    run_ledger, wake_rules = _load_helpers()
     token = load_token(home, role)
     client = McpClient(token)
     client.initialize()
+    try:
+        run_ledger.finish_stale_runs(client, role, home)
+    except Exception as error:
+        print(f"run ledger: {error}", file=sys.stderr)
     wake = False
-    for kind in WAKE_KINDS:
-        result = client.call_tool(
-            "artifacts_list",
-            {"type": kind, "unprocessed_for": role, "limit": 1},
-        )
-        items = extract_items(result)
-        if items:
+    for kind in sorted(WAKE_KINDS):
+        if _kind_wakes(client, role, home, kind, wake_rules):
             wake = True
             break
     print(json.dumps({"wakeAgent": wake}))

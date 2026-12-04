@@ -54,7 +54,7 @@ Do not collapse roles mid-run to “speed things up.”
 
 A bot mid-task may **synchronously consult** another bot with a typed **consult-request** about **one** referenced artifact item.
 
-The answerer responds with **consult-response** from **its own context only**.
+The answerer responds with **consult-response** from **its own context only**, and writes that response before `artifacts_mark_processed` on the request. The server refuses the mark until a consult-response with `refs.request_id` exists.
 
 **Advice crosses; authority and capabilities never do.** The requester retains responsibility; the answerer does not act on the requester’s behalf.
 
@@ -91,6 +91,14 @@ Prefer **deterministic code and tools**. Use model judgment only at **genuine ju
 **Budget caps are hard.** On hitting a cap, **stop** and **park** the item.
 
 Never improvise around a cap, a gate, or a missing permission.
+
+**Run ledger.** Call `runs_begin` at the start of a run and `runs_finish` at the end, including a run that did nothing. Every `runs_finish` passes `usage` and `model`. `model` is this profile's `model.default`: `claude-haiku-5-5` for scout, writer, herald, and coordinator; `claude-sonnet-5-5` for planner and librarian. `usage` is the current turn's SDK usage when the runtime included it:
+
+```json
+{"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+```
+
+A list of usage objects is summed. Do not invent token counts. If the turn did not include them, pass `model` and omit `usage`. Explicit `tokens_used` or `cost_usd` override the server's sum; omit them unless you have those exact numbers. Gated roles have a code backstop: `scripts/gate.py` closes a run still open after the grace window, as `failed`, and passes the same `usage` object and `model` when a session file or `GB_TOKENS_USED` / `GB_COST_USD` recorded them. A run already finished cannot gain usage later. A reaper close is `failed` with `reaped` true, not a status named abandoned. Scout has no gate and finishes its own run.
 
 ## 9. Coding work
 
