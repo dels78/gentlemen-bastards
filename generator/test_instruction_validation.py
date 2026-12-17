@@ -71,6 +71,9 @@ class InstructionToolValidationTest(unittest.TestCase):
         self.assertIn("Scout re-surfaced", text)
         self.assertIn("once per day", text)
         self.assertIn("Done, Closed, or Canceled", text)
+        self.assertIn("Before writing a Question for a re-surfaced item", text)
+        self.assertIn("Linear issue states", text)
+        self.assertNotIn("was a task-linked keep", text)
         self.assertNotIn(
             "A `keep` already recorded under this head stays decided, and it does not spawn another Question.",
             text,

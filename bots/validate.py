@@ -935,6 +935,8 @@ PLANNER_DECISION_LOOKUP_MARKERS = (
     "Scout re-surfaced",
     "once per day",
     "Done, Closed, or Canceled",
+    "Before writing a Question for a re-surfaced item",
+    "Linear issue states",
 )
 
 WRITER_GUARD_MARKERS = (
