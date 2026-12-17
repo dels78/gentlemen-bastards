@@ -66,6 +66,22 @@ class InstructionToolValidationTest(unittest.TestCase):
         self.assertTrue(validate.check_planner_decision_lookup()[0])
         self.assertFalse(validate.check_planner_decision_lookup("no decision lookup here")[0])
 
+    def test_same_head_skip_rejudges_resurfaced_keeps(self) -> None:
+        text = (BOTS_DIR / "planner" / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+        self.assertIn("Scout re-surfaced", text)
+        self.assertIn("once per day", text)
+        self.assertIn("Done, Closed, or Canceled", text)
+        self.assertNotIn(
+            "A `keep` already recorded under this head stays decided, and it does not spawn another Question.",
+            text,
+        )
+        scout = (BOTS_DIR / "scout" / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+        self.assertIn("already records a keep", scout)
+        self.assertNotIn(
+            "A passed `recheck_after` is not, by itself, enough to put a message back.",
+            scout,
+        )
+
     def test_planner_system_prompt_carries_decision_lookup(self) -> None:
         self.assertTrue(validate.check_planner_decision_lookup_in_dist(DIST_DIR)[0])
 

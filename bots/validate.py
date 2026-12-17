@@ -932,6 +932,9 @@ PLANNER_DECISION_LOOKUP_MARKERS = (
     "recheck_reason",
     "recheck_capped",
     "source_url_id",
+    "Scout re-surfaced",
+    "once per day",
+    "Done, Closed, or Canceled",
 )
 
 WRITER_GUARD_MARKERS = (
@@ -955,6 +958,9 @@ SCOUT_LINEAR_MARKERS = (
     "recheck_escalations",
     "recheck_capped",
     "only Todo and In Progress",
+    "once per day",
+    "Done, Closed, or Canceled",
+    "already records a keep",
 )
 
 HERALD_DIGEST_MARKERS = (
