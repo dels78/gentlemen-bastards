@@ -10,10 +10,10 @@
 #
 # Portal entry: Roll #2 (homeops PR #3777) replaced the CF-Access
 # service-token headers with Hermes managed OAuth (auth: oauth), so
-# this entry carries today's live overlay entry unchanged — url,
-# auth, timeouts, and the portal-enabled tool names read live from
-# Cloudflare portal (Linear 2 enabled: ListIssues + RetrieveEntities,
-# PERSO-867). The entry
+# this entry carries the portal overlay — url, auth, timeouts, and
+# two Linear includes expected from the post–PERSO-867 catalog
+# (ListIssues + RetrieveEntities); these served names are not yet
+# confirmed by a live tools/list read from the portal. The entry
 # name stays `cloudflare-portal`: Scout's seeded cron records pin
 # that toolset name.
 #

@@ -23,7 +23,7 @@
     }
   },
   "tools_list_capture": {
-    "captured_at": "2026-12-22",
+    "captured_at": null,
     "identity": "service token hermes-librarian",
     "names": [
       "linear_ListIssues",
