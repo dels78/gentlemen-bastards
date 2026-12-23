@@ -40,7 +40,7 @@ Exit `0` if identical; exit `1` with a short diff summary if not. Use this in re
 python3 -m unittest discover -s generator
 ```
 
-`generator/test_generate.py` uses a synthetic `BEHAVIOR.md` in a temp dir for isolation. Librarian non-artifact tools are validated as `brain_*` or `linear.*` (profile lists explicit `brain_*` names plus `linear.list_issues` / `linear.get_issue` for backlog tending). `bots/validate.py` also checks each role's `INSTRUCTIONS.md` backtick tool names against the role allowlist and rendered `dist/<role>/config.yaml`.
+`generator/test_generate.py` uses a synthetic `BEHAVIOR.md` in a temp dir for isolation. Librarian non-artifact tools are validated as `brain_*` or `linear.*` (profile lists explicit `brain_*` names plus `linear.list_issues` / `linear.get_issue` contract verbs for backlog tending; instructions cite served names `linear_ListIssues` / `linear_RetrieveEntities`). `bots/validate.py` also checks each role's `INSTRUCTIONS.md` backtick tool names against the role allowlist and rendered `dist/<role>/config.yaml`, including CamelCase Linear served names (PERSO-867).
 
 `generate.py` deletes and recreates `dist/` on each run but **restores** hand-authored files listed in `PRESERVED_DIST_REL_PATHS` (today: `scout/config.yaml`). A plain `python3 generator/generate.py` run therefore keeps Scout's committed `config.yaml`; `generate.py --check` treats that file as preserved when diffing.
 
@@ -97,7 +97,7 @@ Inputs under `generator/data/` (all non-secret):
 
 Rules the generator enforces:
 
-- Portal include = union of the active phases' tools, rendered as **served names** (`linear_get_issue`, `google-calendar_list_events` — hyphen kept); Hermes matches includes by exact string against served names.
+- Portal include = union of the active phases' tools, rendered as **served names** (`linear_RetrieveEntities`, `google-calendar_list_events` — hyphen kept; Linear catalog names are CamelCase since PERSO-867); Hermes matches includes by exact string against served names.
 - Every tool in an active phase must have a D7 row for that role + server entry, or generation fails (D6 gate ii). Moving to W1 is a one-line `active_phases` change; W2/W3 additionally need their D7 rows (contract/plan amendments first).
 - Secrets are `${VAR}` refs only: `${MCP_SERVICE_TOKEN_<ROLE>}`, `${CF_ACCESS_CLIENT_ID_<ROLE>}`, `${CF_ACCESS_CLIENT_SECRET_<ROLE>}`.
 

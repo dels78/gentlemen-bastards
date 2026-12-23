@@ -44,7 +44,7 @@ mcp_servers:
     timeout: 300
     tools:
       include:
-        - linear_list_issues
-        - linear_get_issue
+        - linear_ListIssues
+        - linear_RetrieveEntities
       resources: false
       prompts: false

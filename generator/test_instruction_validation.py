@@ -41,6 +41,30 @@ class InstructionToolValidationTest(unittest.TestCase):
         self.assertEqual(stale, ["mbrain.brain.read"])
         self.assertEqual(unknown, [])
 
+    def test_wrong_linear_camelcase_served_name_is_violation(self) -> None:
+        profile = json.loads((BOTS_DIR / "scout" / "profile.json").read_text(encoding="utf-8"))
+        stale, unknown = validate.collect_instruction_tool_violations(
+            "scout",
+            profile,
+            "List with `linear_ListIssuess` (typo).",
+            _role_data(),
+            DIST_DIR,
+        )
+        self.assertEqual(stale, [])
+        self.assertEqual(unknown, ["linear_ListIssuess"])
+
+    def test_legacy_linear_snake_case_served_name_is_stale(self) -> None:
+        profile = json.loads((BOTS_DIR / "scout" / "profile.json").read_text(encoding="utf-8"))
+        stale, unknown = validate.collect_instruction_tool_violations(
+            "scout",
+            profile,
+            "Call `linear_list_issues` once.",
+            _role_data(),
+            DIST_DIR,
+        )
+        self.assertEqual(stale, ["linear_list_issues"])
+        self.assertEqual(unknown, [])
+
     def test_unknown_tool_is_violation(self) -> None:
         profile = json.loads((BOTS_DIR / "planner" / "profile.json").read_text(encoding="utf-8"))
         stale, unknown = validate.collect_instruction_tool_violations(

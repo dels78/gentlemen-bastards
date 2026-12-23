@@ -56,12 +56,12 @@ mcp_servers:
     timeout: 300
     tools:
       include:
-        - linear_get_issue
-        - linear_list_issues
-        - linear_list_comments
-        - linear_list_issue_statuses
-        - linear_save_issue
-        - linear_save_comment
-        - linear_save_document
+        - linear_ListIssues
+        - linear_RetrieveEntities
+        - linear_CreateIssue
+        - linear_UpdateIssue
+        - linear_PostComment
+        - linear_CreateDocument
+        - linear_UpdateDocument
       resources: false
       prompts: false

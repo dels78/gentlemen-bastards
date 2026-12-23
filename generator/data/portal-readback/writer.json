@@ -1,37 +1,37 @@
 {
-  "_comment": "728-E/F Package 1 read-back for Cloudflare MCP portal `writer` (account D3LS). Non-secret build input: no token values. Source: loop-architecture 728ef-build.md section 2 + 728ef-writer2.out (portal GET + token-authenticated tools/list, 2026-11-13). Served names are `<server id>_<catalog name>` (portal namespacing outside Code Mode, server id verbatim incl. hyphen; include-matching.md section 3). bots/validate.py checks every writer-portal include name against `servers.*.enabled_served`.",
+  "_comment": "728-E/F Package 1 read-back for Cloudflare MCP portal `writer` (account D3LS). Non-secret build input: no token values. Served names are `<server id>_<catalog name>` (portal namespacing outside Code Mode, server id verbatim incl. hyphen; include-matching.md section 3). bots/validate.py checks every writer-portal include name against `servers.*.enabled_served`. PERSO-867: Linear catalog rename to 153 CamelCase tools; writer linear enabled set is ListIssues, RetrieveEntities, CreateIssue, UpdateIssue, PostComment, CreateDocument, UpdateDocument; served_names_live_verified false until a live tools/list confirms served names.",
   "portal_id": "writer",
   "hostname": "writer.delisle.me",
   "endpoint": "https://writer.delisle.me/mcp",
   "endpoint_source": "Portal GET returns hostname only (no endpoint field); endpoint = https://<hostname>/mcp, proven by token-authenticated initialize + tools/list against it (battery item 4, 2026-11-13).",
-  "read_at": "2026-11-13",
+  "read_at": "2026-12-22",
   "phase": "W1",
   "servers": {
     "linear": {
       "on_behalf": false,
       "authentication_status": "connected",
-      "catalog_total": 78,
+      "catalog_total": 153,
       "enabled_catalog": [
-        "get_issue",
-        "list_issues",
-        "list_comments",
-        "list_issue_statuses",
-        "save_issue",
-        "save_comment",
-        "save_document"
+        "ListIssues",
+        "RetrieveEntities",
+        "CreateIssue",
+        "UpdateIssue",
+        "PostComment",
+        "CreateDocument",
+        "UpdateDocument"
       ],
       "enabled_served": [
-        "linear_get_issue",
-        "linear_list_issues",
-        "linear_list_comments",
-        "linear_list_issue_statuses",
-        "linear_save_issue",
-        "linear_save_comment",
-        "linear_save_document"
+        "linear_ListIssues",
+        "linear_RetrieveEntities",
+        "linear_CreateIssue",
+        "linear_UpdateIssue",
+        "linear_PostComment",
+        "linear_CreateDocument",
+        "linear_UpdateDocument"
       ],
       "verified_disabled_catalog": [],
       "verified_disabled_served": [],
-      "served_names_live_verified": true
+      "served_names_live_verified": false
     },
     "gmail": {
       "on_behalf": true,
@@ -88,16 +88,17 @@
       "served_names_live_verified": false
     }
   },
-  "amendment_2026_11_17": "728-EF §5 item 2 contract amendment (G1): the five write names above were absent from this artifact; they are recorded as verified_disabled_* — present in the live catalogs but NOT enabled on the portal — so enabled_catalog/enabled_served (the validator's D8-1 source, == the construction-phase enabled set) are intentionally unchanged. Provenance: Linear catalog of 78 incl. save_document (loop-architecture gmail-portal-catalog-live.md, save_document enabled: false) and Calendar catalog of 9 incl. create_event/update_event/delete_event/respond_to_event, all enabled: false (loop-architecture catalog-reread-2026-11-11.md; 728-EF D3 tables). A future W1/W3 flip PR moves a name from verified_disabled_* into enabled_* together with its Cloudflare portal flip.",
-  "amendment_2026_11_17_w1": "W1 portal flip (C1, 2026-11-17; G2): save_issue, save_comment and save_document move from disabled into linear enabled_catalog/enabled_served above, together with their Cloudflare portal flip — the move the G1 amendment anticipated. Evidence: loop-architecture writer-activation-c1-notes.md — PUT 2026-11-17T21:54:36Z on portal writer (linear server only; new modified_at 2026-11-17T21:54:40.014Z), independently read back in a fresh session: writer/linear enabled is exactly the 7 {get_issue, list_issues, list_comments, list_issue_statuses, save_issue, save_comment, save_document}, disabled 71 (the construction 74 minus exactly the three flipped names). Of the three, only save_document sat in verified_disabled_* (recorded by G1); save_issue/save_comment were in the C1 baseline's disabled set without a verified_disabled_* entry here — all three are now enabled_*, and linear verified_disabled_* is empty. The four google-calendar write names stay verified_disabled_* (W3 not flipped). The gmail and google-calendar servers are unchanged in this artifact (C1: attachments unchanged, reads only) — the portal still serves their reads; Writer's Google reads move to personal-mcp at the include level (role-configs.json / contract-mapping.json, G2), so those served names no longer render into the writer-portal include.",
   "tools_list_capture": {
-    "captured_at": "2026-11-13",
+    "captured_at": "2026-12-22",
     "identity": "service token hermes-writer",
     "names": [
-      "linear_get_issue",
-      "linear_list_issues",
-      "linear_list_comments",
-      "linear_list_issue_statuses",
+      "linear_ListIssues",
+      "linear_RetrieveEntities",
+      "linear_CreateIssue",
+      "linear_UpdateIssue",
+      "linear_PostComment",
+      "linear_CreateDocument",
+      "linear_UpdateDocument",
       "portal_list_servers",
       "portal_toggle_servers",
       "portal_toggle_single_server"
@@ -108,6 +109,6 @@
       "portal_toggle_single_server"
     ],
     "status": "partial",
-    "pending": "gmail and google-calendar are disabled for the hermes-writer identity pending the owner's per-server elicitation step (728ef-build.md section 7). Their enabled_served names follow the prefix rule but have not yet been returned by a live tools/list. Expected after the step: 18 names (15 prefixed + 3 management)."
+    "pending": "PERSO-867: Linear enabled catalog/served names follow the Dec 2026 MCP rename; served_names_live_verified is false until hermes-writer tools/list is re-captured. Gmail and google-calendar captures unchanged from construction phase (reads only on portal; Writer Google reads serve from personal-mcp)."
   }
 }

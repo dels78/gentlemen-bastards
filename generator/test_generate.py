@@ -54,13 +54,13 @@ ROLE_ARTIFACTS = (
 # 7 Linear names. The 11 Google read names no longer render here; they
 # moved to Writer's personal-mcp include (see test_rendered_includes_exact).
 WRITER_W1_SERVED = [
-    "linear_get_issue",
-    "linear_list_issues",
-    "linear_list_comments",
-    "linear_list_issue_statuses",
-    "linear_save_issue",
-    "linear_save_comment",
-    "linear_save_document",
+    "linear_ListIssues",
+    "linear_RetrieveEntities",
+    "linear_CreateIssue",
+    "linear_UpdateIssue",
+    "linear_PostComment",
+    "linear_CreateDocument",
+    "linear_UpdateDocument",
 ]
 
 WRITER_GOOGLE_READS_PERSONAL_MCP = [
@@ -252,7 +252,7 @@ class GenerateTest(unittest.TestCase):
         librarian = load_config(self.out_dir, "librarian")
         self.assertEqual(
             librarian["mcp_servers"]["librarian-portal"]["tools"]["include"],
-            ["linear_list_issues", "linear_get_issue"],
+            ["linear_ListIssues", "linear_RetrieveEntities"],
         )
         pm = librarian["mcp_servers"]["personal-mcp"]["tools"]["include"]
         self.assertEqual(len(pm), 14)
@@ -376,7 +376,13 @@ class GenerateTest(unittest.TestCase):
         tools = json.loads((self.out_dir / "writer" / "tools.json").read_text())
         self.assertEqual(
             tools["portal"]["write_capable"],
-            ["linear_save_issue", "linear_save_comment", "linear_save_document"],
+            [
+                "linear_CreateIssue",
+                "linear_UpdateIssue",
+                "linear_PostComment",
+                "linear_CreateDocument",
+                "linear_UpdateDocument",
+            ],
         )
         results = self._validate(self.out_dir, data, "writer")
         self.assertTrue(results["[D8-1]"])
@@ -503,7 +509,13 @@ class ValidateRoleConfigTest(unittest.TestCase):
         # G2 (2026-11-17): W1 flipped live (C1) and is in active_phases, so
         # its names are no longer inactive-phase names — D8-3 accepts them
         # (they were refused before the flip; see git history).
-        for name in ("linear_save_issue", "linear_save_comment", "linear_save_document"):
+        for name in (
+            "linear_CreateIssue",
+            "linear_UpdateIssue",
+            "linear_PostComment",
+            "linear_CreateDocument",
+            "linear_UpdateDocument",
+        ):
             inputs = self._inputs("writer")
             self._portal_include(inputs).append(name)
             results = self._run(inputs)
@@ -536,9 +548,9 @@ class ValidateRoleConfigTest(unittest.TestCase):
         tp["write_capable"] = list(tp["read_back_only"])
         self.assertFalse(self._run(inputs)["[D8-4]"])
         inputs = self._inputs("writer")
-        # G2: the portal read_back_only set is exactly ["linear_get_issue"]
-        # (the gmail read-back names moved to personal-mcp), so dropping it
-        # to empty is the mutation that must fail D8-4.
+        # PERSO-867: the portal read_back_only set is exactly
+        # ["linear_RetrieveEntities"] (gmail read-back on personal-mcp), so
+        # dropping it to empty is the mutation that must fail D8-4.
         inputs["tools_json"]["portal"]["read_back_only"] = []
         self.assertFalse(self._run(inputs)["[D8-4]"])
 
