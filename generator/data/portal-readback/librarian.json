@@ -1,33 +1,33 @@
 {
-  "_comment": "728-E/F Package 2 read-back for Cloudflare MCP portal `librarian` (account D3LS). Non-secret build input: no token values. Source: loop-architecture 728ef-build.md section 1 + 728ef-librarian.out (portal GET + token-authenticated tools/list, 2026-11-13). Served names are `<server id>_<catalog name>` (include-matching.md section 3). bots/validate.py checks every librarian-portal include name against `servers.*.enabled_served`.",
+  "_comment": "728-E/F Package 2 read-back for Cloudflare MCP portal `librarian` (account D3LS). Non-secret build input: no token values. Source: loop-architecture 728ef-build.md section 1 + 728ef-librarian.out (portal GET + token-authenticated tools/list, 2026-11-13). Served names are `<server id>_<catalog name>` (include-matching.md section 3). bots/validate.py checks every librarian-portal include name against `servers.*.enabled_served`. PERSO-867: Linear catalog rename to 153 CamelCase tools; enabled catalog updated to ListIssues + RetrieveEntities; served_names_live_verified false until a live tools/list confirms served names.",
   "portal_id": "librarian",
   "hostname": "librarian.delisle.me",
   "endpoint": "https://librarian.delisle.me/mcp",
   "endpoint_source": "Portal GET returns hostname only (no endpoint field); endpoint = https://<hostname>/mcp, proven by token-authenticated initialize + tools/list against it (battery item 4, 2026-11-13).",
-  "read_at": "2026-11-13",
+  "read_at": "2026-12-22",
   "phase": "construction",
   "servers": {
     "linear": {
       "on_behalf": false,
       "authentication_status": "connected",
-      "catalog_total": 78,
+      "catalog_total": 153,
       "enabled_catalog": [
-        "list_issues",
-        "get_issue"
+        "ListIssues",
+        "RetrieveEntities"
       ],
       "enabled_served": [
-        "linear_list_issues",
-        "linear_get_issue"
+        "linear_ListIssues",
+        "linear_RetrieveEntities"
       ],
-      "served_names_live_verified": true
+      "served_names_live_verified": false
     }
   },
   "tools_list_capture": {
-    "captured_at": "2026-11-13",
+    "captured_at": null,
     "identity": "service token hermes-librarian",
     "names": [
-      "linear_get_issue",
-      "linear_list_issues",
+      "linear_ListIssues",
+      "linear_RetrieveEntities",
       "portal_list_servers",
       "portal_toggle_servers",
       "portal_toggle_single_server"
@@ -37,7 +37,7 @@
       "portal_toggle_servers",
       "portal_toggle_single_server"
     ],
-    "status": "complete",
-    "pending": null
+    "status": "partial",
+    "pending": "PERSO-867: enabled catalog/served names follow the Dec 2026 Linear MCP rename; served_names_live_verified is false until hermes-librarian tools/list is re-captured against the live portal."
   }
 }

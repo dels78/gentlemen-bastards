@@ -29,10 +29,10 @@
         "active_phases": ["construction", "W1"],
         "phases": {
           "construction": {
-            "linear": ["get_issue", "list_issues", "list_comments", "list_issue_statuses"]
+            "linear": ["ListIssues", "RetrieveEntities"]
           },
           "W1": {
-            "linear": ["save_issue", "save_comment", "save_document"]
+            "linear": ["CreateIssue", "UpdateIssue", "PostComment", "CreateDocument", "UpdateDocument"]
           },
           "W2": {
             "gmail": ["label_thread", "unlabel_thread", "label_message", "unlabel_message", "update_message_labels", "create_draft", "trash_thread", "untrash_thread", "trash_message", "untrash_message"]
@@ -58,7 +58,7 @@
         "active_phases": ["construction"],
         "phases": {
           "construction": {
-            "linear": ["list_issues", "get_issue"]
+            "linear": ["ListIssues", "RetrieveEntities"]
           }
         }
       }

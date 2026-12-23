@@ -34,7 +34,31 @@ SCHEDULE_KINDS = frozenset({"interval", "cron", "event", "manual"})
 
 WRITE_MARKERS = (".apply", ".send", ".create", ".update")
 
-BACKTICK_TOKEN = re.compile(r"`([a-z][a-z0-9_.]*)`")
+# CamelCase Linear served names (linear_ListIssues) need A–Z after the prefix.
+BACKTICK_TOKEN = re.compile(r"`([a-z][a-z0-9_.A-Z]*)`")
+
+# Pre–PERSO-867 snake_case Linear MCP served names; stale in instructions.
+LINEAR_LEGACY_SERVED_NAMES = frozenset(
+    {
+        "linear_get_issue",
+        "linear_list_issues",
+        "linear_list_issue_statuses",
+        "linear_list_comments",
+        "linear_save_issue",
+        "linear_save_comment",
+        "linear_save_document",
+        "linear_list_cycles",
+        "linear_get_document",
+        "linear_list_documents",
+        "linear_list_projects",
+        "linear_get_project",
+        "linear_list_milestones",
+        "linear_list_teams",
+        "linear_get_team",
+        "linear_get_workspace",
+        "linear_whoami",
+    }
+)
 
 # Backtick tokens that look like tools but are schema fields, roles, or prose.
 INSTRUCTION_NON_TOOLS = frozenset(
@@ -882,6 +906,8 @@ def collect_instruction_tool_violations(
         if not _instruction_looks_like_tool(name):
             continue
         if name.startswith("mbrain."):
+            stale.append(name)
+        elif name in LINEAR_LEGACY_SERVED_NAMES:
             stale.append(name)
         elif name not in allowed:
             unknown.append(name)

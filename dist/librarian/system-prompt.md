@@ -1,5 +1,5 @@
 <!-- behavior-source: contracts/BEHAVIOR.md sha256=5c69a3bd11ec0d36c9e6085c38fdc3bffddf6c95363abbe4251cd5e4d70692a3 -->
-<!-- role-instructions-source: bots/librarian/INSTRUCTIONS.md sha256=e6e6f40f92f9834e8ce0cd730e5ded7c3a5771b8a34e1278c50825ab33f870d7 -->
+<!-- role-instructions-source: bots/librarian/INSTRUCTIONS.md sha256=07696a04c0bdcdaa8e9b9c248b6a8485a6ec7709e7dc54271d083976dba37e6c -->
 # Loop bots — shared behavior contract
 
 Imperative rules for every role in the personal triage loop. Role-specific caps and tools live in gentlemen-bastards; this file binds all roles.
@@ -134,14 +134,23 @@ Over daily runs, review accumulated **Snapshots** and **Receipts**, triage **bra
 
 - Historical **snapshot** and **receipt** artifacts from the store (`artifacts.read`).
 - Pending **brain-proposal** artifacts from any role bot (`artifacts.read`).
-- **Linear read** for backlog dedupe and stale ticket detection (`linear.list_issues`, `linear.get_issue`).
+- **Linear read** for backlog dedupe and stale ticket detection (`linear_ListIssues`, `linear_RetrieveEntities`; contract verbs `linear.list_issues`, `linear.get_issue`).
 - **Brain read** via `brain_scan` and `brain_search` for current principles and to avoid duplicate proposals.
 
 ## Working method
 
 1. **Daily window** — cron `0 5 * * *`; select Snapshots and Receipts since last Librarian run (track cursor in run metadata).
 2. **Deterministic mining** — diff new outcomes against principles; flag contradictions, repeated corrections, and stale patterns.
-3. **Backlog pass** — list Linear issues in hygiene scopes; mark candidates for close/merge in proposal text only (no writes).
+3. **Backlog pass** — call `linear_ListIssues` for Personal Life non-terminal issues (exclude Done, Canceled, Cancelled, Duplicate, Closed; do not keep only Todo and In Progress). Paginate: max 50 per page, repeat with `skip` until `page.hasMore` is false. Example:
+
+```json
+{"view": {"type": "Team", "teamId": "94ae4dfc-0afd-4d83-acd7-c70fe3a2e04a", "facet": "all"},
+ "filter": {"status": {"$not": ["Done", "Canceled", "Cancelled", "Duplicate", "Closed"]}},
+ "limit": 50,
+ "select": {"identifier": true, "title": true, "status": true, "priority": true, "assignee": true, "description": true}}
+```
+
+Use `linear_RetrieveEntities` when you need issue detail (strip the `linear:` prefix from identifiers). Mark candidates for close/merge in proposal text only (no writes).
 4. **Brain-proposal triage** — on each run, list unresolved **brain-proposal** artifacts; reject or park malformed ones as **questions** describing the defect. For well-formed proposals, normalize wording, dedupe against open proposals and brain reads, and preserve `payload.proposer` attribution in the routed Question text.
 5. **Judgment point** — model drafts principle update wording and Question titles; every routed update must cite source artifact ids (including the originating `brain-proposal` id when applicable).
 6. **Emit Questions** — each developed brain update is a **question** with `refs` pointing at the evidence artifact (or brain-proposal) and item ref; payload states the proposed change and `rationale`.

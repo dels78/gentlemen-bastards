@@ -10,14 +10,15 @@
 #
 # Portal entry: Roll #2 (homeops PR #3777) replaced the CF-Access
 # service-token headers with Hermes managed OAuth (auth: oauth), so
-# this entry carries today's live overlay entry unchanged — url,
-# auth, timeouts, and the portal-enabled tool names read live from
-# Cloudflare 2026-11-10 (Linear 13, Gmail 6, Calendar 5). The entry
+# this entry carries the portal overlay — url, auth, timeouts, and
+# two Linear includes expected from the post–PERSO-867 catalog
+# (ListIssues + RetrieveEntities); these served names are not yet
+# confirmed by a live tools/list read from the portal. The entry
 # name stays `cloudflare-portal`: Scout's seeded cron records pin
 # that toolset name.
 #
 # Direct Google legs P3 (2026-11-17): the include list below now
-# carries ONLY the 13 Linear names. The 11 Gmail/Calendar names
+# carries ONLY the two Linear names. The 11 Gmail/Calendar names
 # were removed from this include — Scout's Google reads moved to
 # personal-mcp's REST tools (see the personal-mcp entry). The
 # portal still serves the Google names and its mappings are left
@@ -77,18 +78,7 @@ mcp_servers:
     timeout: 300
     tools:
       include:
-        - linear_list_cycles
-        - linear_get_document
-        - linear_list_documents
-        - linear_get_issue
-        - linear_list_issues
-        - linear_list_issue_statuses
-        - linear_list_projects
-        - linear_get_project
-        - linear_list_milestones
-        - linear_list_teams
-        - linear_get_team
-        - linear_get_workspace
-        - linear_whoami
+        - linear_ListIssues
+        - linear_RetrieveEntities
       resources: false
       prompts: false
