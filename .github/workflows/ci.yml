@@ -1,0 +1,21 @@
+name: CI
+# Runs on every pull request, so Renovate has a real result to wait for.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 protocol/validate.py
+      - run: python3 -m unittest discover -s generator
+      - run: python3 bots/validate.py
+      - run: bash .github/claude/test_verdict_gate.sh
