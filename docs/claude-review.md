@@ -13,7 +13,7 @@ When it fires, the workflow:
 
 ## Where it runs
 
-The review job runs **only** on a **self-hosted** runner labeled `claude-review` in the owner’s cluster. It never runs on GitHub-hosted runners; no GitHub Actions metered minutes are consumed. GitHub remains the trigger and PR surface only.
+The review job runs on a **GitHub-hosted** runner (`ubuntu-latest`). For this **public** repository, GitHub Actions minutes on standard hosted runners are free. GitHub hosts the runner, triggers the workflow, and is the PR surface.
 
 ## When it runs
 
@@ -38,13 +38,12 @@ This Action replaces the previous Muse subagent reviewer for `cursor/*` implemen
 
 ## Enabling the reviewer (owner)
 
-Until **both** prerequisites below are in place, review jobs are skipped—nothing runs on a runner.
+Until **both** prerequisites below are in place, review jobs are skipped.
 
-1. **Secret** — add repository Actions secret `CLAUDE_CODE_OAUTH_TOKEN` (subscription OAuth token from `claude setup-token`). This is the **same credential** already stored in the owner’s 1Password vault for the homeops cluster—not an Anthropic API key.
-2. **Runner** — register a self-hosted runner on the owner’s cluster with labels `self-hosted` and `claude-review` (GitHub’s default `self-hosted` label plus the custom `claude-review` label required by the workflow).
-3. **Variable** — in the repository, set Actions variable `CLAUDE_REVIEW_ENABLED` to `true` (Settings → Secrets and variables → Actions → Variables).
+1. **Secret** — add repository Actions secret `CLAUDE_CODE_OAUTH_TOKEN` (subscription OAuth token from `claude setup-token`). This is not an Anthropic API key.
+2. **Variable** — in the repository, set Actions variable `CLAUDE_REVIEW_ENABLED` to `true` (Settings → Secrets and variables → Actions → Variables).
 
-After all three are configured, eligible `cursor/*` PRs will schedule the review job on the cluster runner.
+After both are configured, eligible `cursor/*` PRs will run the review job on GitHub’s hosted runners.
 
 ## No API key invariant
 
@@ -67,4 +66,4 @@ From the repo root:
 bash scripts/check-claude-review.sh
 ```
 
-This script asserts the workflow file, OAuth secret reference, branch filter, permissions block, self-hosted `runs-on`, enable gate variable, and review prompt are present and consistent.
+This script asserts the workflow file, OAuth secret reference, branch filter, permissions block, GitHub-hosted `runs-on` (`ubuntu-latest`), enable gate variable, and review prompt are present and consistent.
